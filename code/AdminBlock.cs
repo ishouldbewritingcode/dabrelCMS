@@ -36,12 +36,9 @@
 
 		private static string RenderBlockItems(CMSBlock block)
 		{
-			if (block.BlockType == "entries" || block.BlockType == "blog")
-			{
-				return AdminItem.GetBlockItems(block.BlockId);
-			}
-			// Add other block type renderers here
-			return string.Empty;
+			return BlockTypes.Get(block.BlockType).UsesItems
+				? AdminItem.GetBlockItems(block.BlockId)
+				: string.Empty;
 		}
 
 		public static string GetOtherBlocks(Guid siteId)
@@ -64,6 +61,7 @@
 			string html = Common.GetFileText(pageformPath);
 			html = html.Replace("{{pageid}}", page.PageId.ToString());
 			html = html.Replace("{{previousblocks}}", GetOtherBlocks(page.SiteId));
+			html = html.Replace("{{blocktypes}}", BlockTypes.AdminButtons());
 			return html;
 		}
 

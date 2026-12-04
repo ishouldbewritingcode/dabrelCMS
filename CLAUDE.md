@@ -55,6 +55,16 @@ Pages are rendered by loading an HTML template from `wwwroot/designs/{design}/{d
 Available designs: `superbee`, `theblues`, `mountain`, `icanfixit`
 Admin UI design lives in `wwwroot/designs/admin/`
 
+### Block Types
+
+Each kind of block (blog, events, news, ...) is a class in `code/Blocks/` implementing `IBlockType`, usually by deriving from `BlockTypeBase`. The base class draws the shared `<section>`/`<fieldset>` wrapper and titles, and has an item-list helper. A type overrides only `RenderBody`.
+
+- `BlockTypes` is a static registry keyed by the value stored in `CMSBlocks.BlockType`. An `Aliases` entry maps older values to a type (`blog` → `entries`). Unknown values render as `TextBlock` and log a warning once.
+- To add a type, write the class and add one `Add(new MyBlock())` line in the `BlockTypes` constructor. Public rendering, the admin item list (`UsesItems`) and the add-block dialog buttons all come from the registry. Don't hard-code types in `dialogaddblock.htm`.
+- Per-type settings live in `CMSBlock.Data` as a JSON object (e.g. `{"view":"calendar","count":10}`), read with `BlockSettings.From(block)`. Data that isn't a JSON object is shown as the block's text.
+- A type that reads the query string must list the keys in `QueryKeys`. The page cache key includes those values (see `BlockTypes.CacheVary`), and nothing else from the query string.
+- Each type loads its own items through `ItemData`.
+
 ### Multi-Site
 
 The CMS is domain-aware. Each request resolves its site by looking up `CMSSiteUrls` by hostname. All content (pages, blocks, items, users) belongs to a `SiteId`.
@@ -93,7 +103,7 @@ Dapper + stored procedures + DbUp. There is no ORM and no inline SQL in C#.
 
 ## Caching
 
-Public pages are cached in `IMemoryCache` inside `Site.GetSite()`, keyed by `page:{domain}:{path}:{full|htmx}`. Full-page and HTMX partial responses are cached separately.
+Public pages are cached in `IMemoryCache` inside `Site.GetSite()`, keyed by `page:{domain}:{path}:{full|htmx}`, plus `:{key}={value}` for any query keys a block type declares (e.g. `:month=2027-01`). Full-page and HTMX partial responses are cached separately. Caching is off in Debug builds, so test caching with `-c Release`.
 
 **Not cached:** admin, sitemanager, auth, search, private pages, non-GET requests.
 
@@ -128,6 +138,7 @@ _log.Information($"Page saved: {page.PageId}");  // avoid — loses structured d
 | `code/Admin.cs` | Admin CRUD — pages, blocks, items, files, site settings |
 | `code/SiteManager.cs` | Site manager UI |
 | `code/Uploader.cs` | File upload processing |
+| `code/Blocks/` | Block types (`IBlockType`, `BlockTypeBase`, the `BlockTypes` registry, one class per type) |
 | `code/JwtUtils.cs` | JWT generation and validation |
 | `code/Common.cs` | Shared helpers (404, login page, file reading) |
 | `code/Data/` | Data access: `Db` (Dapper helper), per-entity data classes, `DatabaseUpgrader` |

@@ -53,6 +53,10 @@ namespace dabrelCMS.data
 		internal static List<CMSItem> ListRecentByBlock(Guid blockId, int top) =>
 			Db.Query<CMSItem>("cms_Item_ListRecentByBlock", new { BlockId = blockId, Top = top });
 
+		/// <summary>Items overlapping [from, to), earliest first. A null <paramref name="to"/> means no end.</summary>
+		internal static List<CMSItem> ListByBlockBetween(Guid blockId, DateTime from, DateTime? to) =>
+			Db.Query<CMSItem>("cms_Item_ListByBlockBetween", new { BlockId = blockId, From = from, To = to });
+
 		/// <summary>Adds the item at the end of its block; the procedure assigns Sort.</summary>
 		internal static void Insert(CMSItem item) =>
 			Db.Execute("cms_Item_Insert", new
