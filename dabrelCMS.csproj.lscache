@@ -100,6 +100,7 @@ obj/Debug/net10.0/win-x64/
  .NETCoreApp,Version=v10.0.AssemblyAttributes.cs
  dabrelCMS.AssemblyInfo.cs
  dabrelCMS.GlobalUsings.g.cs
+ dabrelCMS.MvcApplicationPartsAssemblyInfo.cs
 CMSCache.cs
 CMSMiddleware.cs
 CMSUploaderMiddleware.cs
