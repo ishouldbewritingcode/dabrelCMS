@@ -1,3 +1,4 @@
+global using dabrelCMS.blocks;
 global using dabrelCMS.code;
 global using dabrelCMS.data;
 global using dabrelCMS.models;

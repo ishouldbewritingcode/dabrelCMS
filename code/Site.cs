@@ -57,7 +57,8 @@ namespace dabrelCMS.code
 				&& _path != "auth"
 				&& _path != "search";
 #endif
-			string cacheKey = $"page:{_domain}:{_path}:{(isHtmx ? "htmx" : "full")}";
+			// Block types that read the query string (e.g. events ?month=) get a cached copy per value.
+			string cacheKey = $"page:{_domain}:{_path}:{(isHtmx ? "htmx" : "full")}{BlockTypes.CacheVary(context)}";
 			if (requestMightBeCacheable && cache.TryGetValue(cacheKey, out string? cachedHtml))
 			{
 				_log.Information("Serving cached page {Path} on {Domain} with key {CacheKey}", _path, _domain, cacheKey);
@@ -294,7 +295,7 @@ namespace dabrelCMS.code
 						sb.Append($"</div></section>");
 					}
 					// get blocks for this page
-					string blocksHtml = GetPageBlocks(page.PageId);
+					string blocksHtml = GetPageBlocks(site, page, context);
 					sb.Append(blocksHtml);
 
 					html = sb.ToString();
@@ -345,7 +346,7 @@ namespace dabrelCMS.code
 				html = html.Replace("{{footer4}}", site.Footer4.Length > 0 ? $"<div>{site.Footer4}</div>" : "");
 
 				// get blocks for this page
-				string blocksHtml = GetPageBlocks(page.PageId);
+				string blocksHtml = GetPageBlocks(site, page, context);
 				html = html.Replace("{{blocks}}", blocksHtml);
 
 				//get navigation
@@ -404,51 +405,15 @@ namespace dabrelCMS.code
 				return false;
 		}
 
-		private string GetPageBlocks(Guid pageId)
+		/// <summary>The page's blocks in Sort order, each drawn by its block type.</summary>
+		private static string GetPageBlocks(CMSSite site, CMSPage page, HttpContext context)
 		{
-			// Blocks on this page in Sort order
-			var pageBlocks = BlockData.ListForPage(pageId);
-
-			if (pageBlocks.Count == 0)
-				return string.Empty;
-
 			StringBuilder blocksHtml = new StringBuilder();
-			foreach (var (block, _) in pageBlocks)
+			foreach (var (block, placement) in BlockData.ListForPage(page.PageId))
 			{
-				blocksHtml.Append($"<section><div class=\"block\" data-block-id=\"{block.BlockId}\">");
-				blocksHtml.Append($"<fieldset><legend>{block.Title1}</legend>");
-				if (!string.IsNullOrEmpty(block.Title2))
-					blocksHtml.Append($"<h3>{block.Title2}</h3>");
-				if (!string.IsNullOrEmpty(block.Data))
-					blocksHtml.Append($"<div class=\"block-content\">{block.Data}</div>");
-
-				// Get top 5 items in reverse chronological order
-				var items = ItemData.ListRecentByBlock(block.BlockId, 5);
-
-				if (items.Count > 0)
-				{
-					blocksHtml.Append("<div class=\"block-items\">");
-					foreach (var item in items)
-					{
-						if (item.Status == "published")
-						{
-							blocksHtml.Append($"<div class=\"item\">");
-							blocksHtml.Append($"<h4>{item.Title1}</h4>");
-							if (!string.IsNullOrEmpty(item.Title2))
-								blocksHtml.Append($"<p class=\"item-subtitle\">{item.Title2}</p>");
-							if (item.Start.HasValue)
-								blocksHtml.Append($"<p class=\"item-date\">{item.Start:MMM dd, yyyy}</p>");
-							if (!string.IsNullOrEmpty(item.Data))
-								blocksHtml.Append($"<div class=\"item-content\">{item.Data}</div>");
-							blocksHtml.Append($"</div>");
-						}
-					}
-					blocksHtml.Append("</div>");
-				}
-
-				blocksHtml.Append($"</fieldset></div></section>");
+				var ctx = new BlockContext(site, page, block, placement, context);
+				blocksHtml.Append(BlockTypes.Get(block.BlockType).Render(ctx));
 			}
-
 			return blocksHtml.ToString();
 		}
 	}

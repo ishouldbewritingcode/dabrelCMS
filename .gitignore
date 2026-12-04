@@ -377,3 +377,6 @@ App_Logs/
 
 # testing database
 App_Data/dabrelCMS.db
+
+# C# Dev Kit language service cache
+*.lscache
