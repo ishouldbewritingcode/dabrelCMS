@@ -19,7 +19,7 @@ namespace dabrelCMS.data
 		}
 
 		protected override void OnConfiguring(DbContextOptionsBuilder options)
-		=> options.UseSqlite(CMSConfig.ConStr);
+		=> options.UseSqlServer(CMSConfig.ConStr);
 
 		private static readonly Guid _seedSiteId    = new Guid("00000000-0000-7000-8000-000000000001");
 		private static readonly Guid _seedSiteUrlId = new Guid("00000000-0000-7000-8000-000000000002");

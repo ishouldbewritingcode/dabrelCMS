@@ -1,6 +1,6 @@
 # dabrelCMS
 
-A custom ASP.NET Core 10.0 CMS with multi-site support, HTMX-driven frontend, and SQLite storage.
+A custom ASP.NET Core 10.0 CMS with multi-site support, HTMX-driven frontend, and SQL Server storage.
 
 ## Build & Run
 
