@@ -9,11 +9,7 @@ dotnet build
 dotnet run
 ```
 
-EF Core migrations:
-```bash
-dotnet ef migrations add <Name>
-dotnet ef database update
-```
+The database schema is brought up to date automatically at startup (see **Data Access** below); there is no separate migration command.
 
 ## Architecture
 
@@ -76,10 +72,24 @@ CMSSite
   └── CMSFile
 ```
 
-`CMSDbContext` is in `App_Data/CMSDbContext.cs`. It is always instantiated directly:
-```csharp
-using CMSDbContext dbcontext = new CMSDbContext();
-```
+Page shortcuts are only unique within a site. Always look pages up by `SiteId` + `Shortcut` (`PageData.GetByShortcut`), never by shortcut alone; every site's home page has an empty shortcut.
+
+## Data Access
+
+Dapper + stored procedures + DbUp. There is no ORM and no inline SQL in C#.
+
+- **Every query is a stored procedure** in `Database/Procedures/`, one `CREATE OR ALTER PROCEDURE dbo.cms_<Entity>_<Action>` per file. DbUp re-applies all of them on every startup, so changing a procedure means editing its file.
+- **Schema changes** are numbered scripts in `Database/Migrations/` (`0003_Description.sql`, ...). Each runs once and is recorded in `dbo.SchemaVersions`. Never edit an applied script; add a new one. The `/migrate` command walks through this.
+- **`DatabaseUpgrader.Upgrade()`** (`code/Data/DatabaseUpgrader.cs`) runs both sets from `Program.cs` before the app starts serving. It creates the database if missing, and a failed script stops startup.
+- **C# access** goes through static classes in `code/Data/` (`SiteData`, `SiteUrlData`, `PageData`, `BlockData`, `ItemData`, `UserData`, `FileData`), built on the `Db` helper:
+  ```csharp
+  CMSPage? page = PageData.GetByShortcut(site.SiteId, shortcut);
+  page.Title = "New title";
+  PageData.Save(page);   // procedures write every column; load, modify, save
+  ```
+- **Parameters:** Dapper passes every public property of a parameter object to a procedure. Pass an entity only when its procedure takes all of its columns; otherwise pass an anonymous object (see `UserData.Update`, since `CMSUser.RoleList` is computed).
+- **Multi-step writes** belong in one procedure with a transaction (see `cms_Block_Delete`), or in C# using `Db.Open()` + `BeginTransaction()` (see `SiteData.Create`).
+- **Foreign keys** are enforced on every `SiteId`/`PageId`/`BlockId`, so new rows must carry a real `SiteId`.
 
 ## Caching
 
@@ -120,6 +130,9 @@ _log.Information($"Page saved: {page.PageId}");  // avoid — loses structured d
 | `code/Uploader.cs` | File upload processing |
 | `code/JwtUtils.cs` | JWT generation and validation |
 | `code/Common.cs` | Shared helpers (404, login page, file reading) |
-| `App_Data/CMSDbContext.cs` | EF Core DbContext |
+| `code/Data/` | Data access: `Db` (Dapper helper), per-entity data classes, `DatabaseUpgrader` |
+| `Database/Migrations/` | DbUp schema scripts (run once each) |
+| `Database/Procedures/` | Stored procedures (re-applied every startup) |
+| `tools/MigrateSqliteToSqlServer.cs` | One-time copy from a 1.x SQLite database (`dotnet run --file ...`) |
 | `appsettings.json` | Connection string, JWT key, Serilog (file sink) |
 | `appsettings.Development.json` | Serilog overrides (adds console sink) |

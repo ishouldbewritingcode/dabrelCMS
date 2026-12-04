@@ -1,11 +1,10 @@
-using Microsoft.EntityFrameworkCore;
 using System.Text;
 
 namespace dabrelCMS.code
 {
 	public static class AdminItem
 	{
-		public static string GetItemPageForm(Guid blockId, CMSDbContext dbContext)
+		public static string GetItemPageForm(Guid blockId)
 		{
 			string itemformPath = $"{Common.WebRootPath}\\designs\\{Common.AdminDesign}\\dialogadditem.htm";
 			string html = Common.GetFileText(itemformPath);
@@ -13,11 +12,11 @@ namespace dabrelCMS.code
 			return html;
 		}
 
-		public static string GetItemForm(Guid itemId, CMSDbContext dbContext)
+		public static string GetItemForm(Guid itemId)
 		{
 			string itemformPath = $"{Common.WebRootPath}\\designs\\{Common.AdminDesign}\\dialogedititem.htm";
 			string html = Common.GetFileText(itemformPath);
-			CMSItem item = dbContext.CMSItems.Where(i => i.ItemId == itemId).FirstOrDefault();
+			CMSItem? item = ItemData.GetById(itemId);
 			if (item != null)
 			{
 				html = html.Replace("{{itemid}}", item.ItemId.ToString());
@@ -27,21 +26,19 @@ namespace dabrelCMS.code
 				html = html.Replace("{{data}}", item.Data ?? "");
 				html = html.Replace("{{tags}}", item.Tags ?? "");
 				if (item.Status == "published")
-					html = html.Replace("{{statuspublished}}", "selected" ?? "");
+					html = html.Replace("{{statuspublished}}", "selected");
 				else
-					html = html.Replace("{{statusdraft}}", "selected" ?? "");
+					html = html.Replace("{{statusdraft}}", "selected");
 				html = html.Replace("{{sort}}", item.Sort.ToString());
 			}
 			return html;
 		}
 
-		public static string AddNewItem(HttpContext context, CMSDbContext dbContext)
+		public static string AddNewItem(HttpContext context)
 		{
 			Guid blockId = Guid.Parse(context.Request.Form["blockid"].ToString());
 
-			// Get the highest sort order for this block
-			int maxSort = dbContext.CMSItems.Where(i => i.BlockId == blockId).Max(i => (int?)i.Sort) ?? 0;
-
+			// Sort is assigned by the procedure (end of the block).
 			CMSItem item = new()
 			{
 				ItemId = Guid.CreateVersion7(),
@@ -51,21 +48,19 @@ namespace dabrelCMS.code
 				Data = context.Request.Form["data"].ToString(),
 				Tags = context.Request.Form["tags"].ToString(),
 				Status = context.Request.Form["status"].ToString() ?? "draft",
-				Sort = maxSort + 1,
 				ItemType = context.Request.Form["itemtype"].ToString() ?? "entry",
 				Start = DateTime.UtcNow,
 				Shortcut = context.Request.Form["title1"].ToString().ToLower().Replace(" ", "-")
 			};
 
-			dbContext.CMSItems.Add(item);
-			dbContext.SaveChanges();
+			ItemData.Insert(item);
 			return "success";
 		}
 
-		public static string SaveItem(HttpContext context, CMSDbContext dbContext)
+		public static string SaveItem(HttpContext context)
 		{
 			Guid itemId = Guid.Parse(context.Request.Form["itemid"].ToString());
-			CMSItem item = dbContext.CMSItems.Where(i => i.ItemId == itemId).FirstOrDefault();
+			CMSItem? item = ItemData.GetById(itemId);
 
 			if (item != null)
 			{
@@ -75,32 +70,25 @@ namespace dabrelCMS.code
 				item.Tags = context.Request.Form["tags"].ToString();
 				item.Status = context.Request.Form["status"].ToString();
 				item.Sort = int.Parse(context.Request.Form["sort"].ToString());
-				dbContext.SaveChanges();
+				ItemData.Update(item);
 				return "success";
 			}
 			return "error: item not found";
 		}
 
-		public static string DeleteItem(Guid itemId, CMSDbContext dbContext)
+		public static string DeleteItem(Guid itemId)
 		{
-			CMSItem item = dbContext.CMSItems.Where(i => i.ItemId == itemId).FirstOrDefault();
-			if (item != null)
-			{
-				dbContext.CMSItems.Remove(item);
-				dbContext.SaveChanges();
-				return "success";
-			}
-			return "error: item not found";
+			if (ItemData.GetById(itemId) == null)
+				return "error: item not found";
+
+			ItemData.Delete(itemId);
+			return "success";
 		}
 
-		public static string GetBlockItems(Guid blockId, CMSDbContext dbContext)
+		public static string GetBlockItems(Guid blockId)
 		{
 			StringBuilder html = new StringBuilder();
-			List<CMSItem> items = dbContext.CMSItems
-				.Where(i => i.BlockId == blockId)
-				.OrderByDescending(i => i.Sort).ToList();
-
-			foreach (CMSItem item in items)
+			foreach (CMSItem item in ItemData.ListByBlock(blockId))
 			{
 				html.Append("<div class=\"blockitem\">");
 				html.Append($"<div class=\"itemheader\">");

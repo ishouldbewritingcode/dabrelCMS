@@ -13,7 +13,5 @@ namespace dabrelCMS.models
 		public string? Title2 { get; set; }
 		public string? Data { get; set; }
 		public string? Tags { get; set; }
-
-		public List<CMSItem>? cmsItems { get; set; }
 	}
 }

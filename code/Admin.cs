@@ -41,19 +41,17 @@ namespace dabrelCMS.code
 			// 1 should be shortcut
 			// 2 would be pageid if editing
 
-			using CMSDbContext dbcontext = new CMSDbContext();
-
 			// type: cmsSiteUrl
-			var url = dbcontext.CMSSiteUrls.Where(x => x.Url == _domain).FirstOrDefault();
+			var url = SiteUrlData.GetByUrl(_domain);
 
 			// type: cmsSite
-			var site = dbcontext.CMSSites.Where(s => s.SiteId == url.SiteId).FirstOrDefault();
+			var site = SiteData.GetById(url.SiteId);
 
 			string designPath = $"{_webRootPath}\\designs\\{design}\\{design}.htm";
 
 			// type: cmsPage
-			var page = new CMSPage(); // we'll load the page in the switch statement
-			page = dbcontext.CMSPages.Where(p => p.Shortcut == pathsegments[1]).FirstOrDefault();
+			// Shortcuts are only unique within a site, so look the page up in this site only.
+			CMSPage? page = PageData.GetByShortcut(site.SiteId, pathsegments[1]);
 
 			// htmx 4 history restore (back/forward) needs the full page, not a partial
 			if (context.Request.IsHtmx() && !context.Request.IsHtmxHistoryRestoreRequest())
@@ -64,7 +62,7 @@ namespace dabrelCMS.code
 					switch (pathsegments[1])
 					{
 						case "addblockform":
-							string z = AdminBlock.AddNewBlock(context, dbcontext);
+							string z = AdminBlock.AddNewBlock(context, site.SiteId);
 							CMSCache.InvalidateSite(_domain);
 							if (page != null)
 								context.Response.Headers["HX-Redirect"] = $"/admin/{page.Shortcut}";
@@ -86,7 +84,7 @@ namespace dabrelCMS.code
 								site.Footer2 = context.Request.Form["footer2"].ToString();
 								site.Footer3 = context.Request.Form["footer3"].ToString();
 								site.Footer4 = context.Request.Form["footer4"].ToString();
-								dbcontext.SaveChanges();
+								SiteData.Update(site);
 								_log.Information("Site settings saved for {SiteId}", site.SiteId);
 								CMSCache.InvalidateSite(_domain);
 								context.Response.Headers["HX-Redirect"] = $"/admin/";
@@ -97,7 +95,7 @@ namespace dabrelCMS.code
 							break;
 
 						case "getpageform":
-							page = dbcontext.CMSPages.Where(p => p.PageId == Guid.Parse(pathsegments[2])).FirstOrDefault();
+							page = PageData.GetById(Guid.Parse(pathsegments[2]));
 							html = AdminPage.GetPageForm(page);
 							break;
 
@@ -116,7 +114,6 @@ namespace dabrelCMS.code
 						case "addpageform":
 							page = new CMSPage();
 							page.PageId = Guid.CreateVersion7();
-							dbcontext.CMSPages.Add(page);
 							page.Title = context.Request.Form["pagetitle"].ToString();
 							page.SiteId = site.SiteId;
 							page.NavTitle = page.Title;
@@ -130,7 +127,7 @@ namespace dabrelCMS.code
 							page.Tags = page.Title.ToLower();
 							page.HeroImage = string.Empty;
 							page.Summary = context.Request.Form["content"].ToString();
-							dbcontext.SaveChanges();
+							PageData.Save(page);
 							_log.Information("Page created: {PageId} {Shortcut}", page.PageId, page.Shortcut);
 							CMSCache.InvalidateSite(_domain);
 							context.Response.Headers["HX-Redirect"] = $"/admin/{page.Shortcut}";
@@ -143,12 +140,12 @@ namespace dabrelCMS.code
 							string sid = context.Request.Form["pageid"].ToString().Trim();
 							bool isEdit = Guid.TryParse(sid, out id);
 							if (isEdit)
-								page = dbcontext.CMSPages.Where(p => p.PageId == id).FirstOrDefault();
+								page = PageData.GetById(id);
 							else
 							{
 								page = new CMSPage();
 								page.PageId = Guid.CreateVersion7();
-								dbcontext.CMSPages.Add(page);
+								page.SiteId = site.SiteId;
 							}
 							page.Title = context.Request.Form["pagetitle"].ToString();
 							page.NavTitle = context.Request.Form["navtitle"].ToString();
@@ -162,7 +159,7 @@ namespace dabrelCMS.code
 							page.Tags = context.Request.Form["pagetags"].ToString();
 							page.HeroImage = context.Request.Form["pagehero"].ToString();
 							page.Summary = context.Request.Form["content"].ToString();
-							dbcontext.SaveChanges();
+							PageData.Save(page);
 							_log.Information("Page saved: {PageId} {Shortcut}", page.PageId, page.Shortcut);
 							CMSCache.InvalidateSite(_domain);
 							context.Response.Headers["HX-Redirect"] = $"/admin/{page.Shortcut}";
@@ -174,16 +171,16 @@ namespace dabrelCMS.code
 							sid = context.Request.Form["pageid"].ToString().Trim();
 							isEdit = Guid.TryParse(sid, out id);
 							if (isEdit)
-								page = dbcontext.CMSPages.Where(p => p.PageId == id).FirstOrDefault();
+								page = PageData.GetById(id);
 							else
 							{
 								page = new CMSPage();
 								page.PageId = Guid.CreateVersion7();
-								dbcontext.CMSPages.Add(page);
+								page.SiteId = site.SiteId;
 							}
 							page.Title = context.Request.Form["pagetitle"].ToString();
 							page.Summary = context.Request.Form["content"].ToString();
-							dbcontext.SaveChanges();
+							PageData.Save(page);
 							_log.Information("Page content saved: {PageId} {Shortcut}", page.PageId, page.Shortcut);
 							CMSCache.InvalidateSite(_domain);
 							context.Response.Headers["HX-Redirect"] = $"/admin/{page.Shortcut}";
@@ -195,12 +192,12 @@ namespace dabrelCMS.code
 							sid = context.Request.Form["pageid"].ToString().Trim();
 							isEdit = Guid.TryParse(sid, out id);
 							if (isEdit)
-								page = dbcontext.CMSPages.Where(p => p.PageId == id).FirstOrDefault();
+								page = PageData.GetById(id);
 							else
 							{
 								page = new CMSPage();
 								page.PageId = Guid.CreateVersion7();
-								dbcontext.CMSPages.Add(page);
+								page.SiteId = site.SiteId;
 							}
 							page.Title = context.Request.Form["pagetitle"].ToString();
 							page.NavTitle = context.Request.Form["navtitle"].ToString();
@@ -213,7 +210,7 @@ namespace dabrelCMS.code
 							page.isHidden = (context.Request.Form["pageishidden"].ToString().Length > 0 ? true : false);
 							page.Tags = context.Request.Form["pagetags"].ToString();
 							page.HeroImage = context.Request.Form["pagehero"].ToString();
-							dbcontext.SaveChanges();
+							PageData.Save(page);
 							_log.Information("Page config saved: {PageId} {Shortcut}", page.PageId, page.Shortcut);
 							CMSCache.InvalidateSite(_domain);
 							context.Response.Headers["HX-Redirect"] = $"/admin/{page.Shortcut}";
@@ -226,21 +223,19 @@ namespace dabrelCMS.code
 								{
 									Guid delId = Guid.Empty;
 									Guid.TryParse(pathsegments[2], out delId);
-									page = dbcontext.CMSPages.Where(p => p.PageId == delId).FirstOrDefault();
+									page = PageData.GetById(delId);
 									// don't let them delete the home page.
 									if (page != null && page.Shortcut != string.Empty)
 									{
 										Guid? redirectid = page.ParentId;
-										CMSPage redirect;
-										if (redirectid == null)
-											redirect = dbcontext.CMSPages.Where(p => p.Shortcut == string.Empty).FirstOrDefault();
-										else
-											redirect = dbcontext.CMSPages.Where(p => p.PageId == redirectid).FirstOrDefault();
-										dbcontext.CMSPages.Remove(page);
-										dbcontext.SaveChanges();
+										// after deleting, go to the parent page, or this site's home page
+										CMSPage? redirect = redirectid == null
+											? PageData.GetByShortcut(site.SiteId, string.Empty)
+											: PageData.GetById(redirectid.Value);
+										PageData.Delete(page.PageId);
 										_log.Information("Page deleted: {PageId} {Shortcut}", page.PageId, page.Shortcut);
 										CMSCache.InvalidateSite(_domain);
-										context.Response.Headers["HX-Redirect"] = $"/admin/{redirect.Shortcut}";
+										context.Response.Headers["HX-Redirect"] = $"/admin/{redirect?.Shortcut}";
 									}
 								}
 							}
@@ -253,11 +248,8 @@ namespace dabrelCMS.code
 								{
 									Guid blockDelId = Guid.Empty;
 									Guid.TryParse(pathsegments[2], out blockDelId);
-									CMSPageBlock pageBlockForBlockDelete = dbcontext.CMSPageBlocks.FirstOrDefault(pb => pb.BlockId == blockDelId);
-									CMSPage redirectPage = pageBlockForBlockDelete != null
-										? dbcontext.CMSPages.FirstOrDefault(p => p.PageId == pageBlockForBlockDelete.PageId)
-										: null;
-									AdminBlock.DeleteBlock(blockDelId, dbcontext);
+									CMSPage? redirectPage = PageData.GetFirstForBlock(blockDelId);
+									AdminBlock.DeleteBlock(blockDelId);
 									_log.Information("Block deleted: {BlockId}", blockDelId);
 									CMSCache.InvalidateSite(_domain);
 									if (redirectPage != null)
@@ -267,7 +259,7 @@ namespace dabrelCMS.code
 							break;
 
 						case "saveuserform":
-							return AdminUser.SaveUserForm(dbcontext, context, authUser.UserId);
+							return AdminUser.SaveUserForm(context, authUser.UserId);
 
 						case "generatetotp":
 							context.Response.StatusCode = StatusCodes.Status200OK;
@@ -275,93 +267,43 @@ namespace dabrelCMS.code
 
 						case "confirmtotp":
 							context.Response.StatusCode = StatusCodes.Status200OK;
-							return AdminUser.ConfirmTotpSetup(dbcontext, context, authUser.UserId);
+							return AdminUser.ConfirmTotpSetup(context, authUser.UserId);
 
 						case "disabletotp":
 							context.Response.StatusCode = StatusCodes.Status200OK;
-							return AdminUser.DisableTotp(dbcontext, authUser.UserId);
-							// save user here - this is only for changing the currently logged in user.
-							//CMSUser tempUser = dbcontext.CMSUsers.Where(u => u.UserId == authUser.UserId).FirstOrDefault();
-							//tempUser.Email = context.Request.Form["email"].ToString();
-							//tempUser.FirstName = context.Request.Form["firstname"].ToString();
-							//tempUser.LastName = context.Request.Form["lastname"].ToString();
-							//tempUser.Mobile = context.Request.Form["mobile"].ToString();
-
-							//if (context.Request.Form["password"].ToString().Length > 0)
-							//{
-							//	if (context.Request.Form["password"].ToString() == context.Request.Form["vpassword"].ToString())
-							//	{
-							//		int salt = GetRandomSalt();
-							//		tempUser.Salt = salt;
-							//		tempUser.Password = PWHash.ComputePasswordHash(context.Request.Form["password"].ToString(), salt);
-							//	}
-							//}
-
-							//dbcontext.SaveChanges();
-							//context.Response.Headers["Content-Type"] = "text/html";
-							//context.Response.StatusCode = StatusCodes.Status200OK;
-							//return "<div>User saved successfully.</div>";
-							//context.Response.Headers["HX-Redirect"] = $"/admin";
-							break;
+							return AdminUser.DisableTotp(authUser.UserId);
 
 						case "additemform":
-							AdminItem.AddNewItem(context, dbcontext);
+							AdminItem.AddNewItem(context);
 							CMSCache.InvalidateSite(_domain);
 							Guid blockIdForRedirect = Guid.Parse(context.Request.Form["blockid"].ToString());
-							CMSBlock blockForRedirect = dbcontext.CMSBlocks.FirstOrDefault(b => b.BlockId == blockIdForRedirect);
-							if (blockForRedirect != null)
-							{
-								CMSPageBlock pageBlockForRedirect = dbcontext.CMSPageBlocks.FirstOrDefault(pb => pb.BlockId == blockIdForRedirect);
-								if (pageBlockForRedirect != null)
-								{
-									page = dbcontext.CMSPages.FirstOrDefault(p => p.PageId == pageBlockForRedirect.PageId);
-									if (page != null)
-										context.Response.Headers["HX-Redirect"] = $"/admin/{page.Shortcut}";
-								}
-							}
+							page = PageData.GetFirstForBlock(blockIdForRedirect);
+							if (page != null)
+								context.Response.Headers["HX-Redirect"] = $"/admin/{page.Shortcut}";
 							return "Item added";
-							break;
 
 						case "saveitemform":
-							AdminItem.SaveItem(context, dbcontext);
+							AdminItem.SaveItem(context);
 							CMSCache.InvalidateSite(_domain);
 							Guid blockIdForSave = Guid.Parse(context.Request.Form["blockid"].ToString());
-							CMSBlock blockForSave = dbcontext.CMSBlocks.FirstOrDefault(b => b.BlockId == blockIdForSave);
-							if (blockForSave != null)
-							{
-								CMSPageBlock pageBlockForSave = dbcontext.CMSPageBlocks.FirstOrDefault(pb => pb.BlockId == blockIdForSave);
-								if (pageBlockForSave != null)
-								{
-									page = dbcontext.CMSPages.FirstOrDefault(p => p.PageId == pageBlockForSave.PageId);
-									if (page != null)
-										context.Response.Headers["HX-Redirect"] = $"/admin/{page.Shortcut}";
-								}
-							}
+							page = PageData.GetFirstForBlock(blockIdForSave);
+							if (page != null)
+								context.Response.Headers["HX-Redirect"] = $"/admin/{page.Shortcut}";
 							return "Item saved";
-							break;
 
 						case "deleteitem":
 							if (pathsegments.Length > 2)
 							{
 								Guid itemId = Guid.Empty;
 								Guid.TryParse(pathsegments[2], out itemId);
-								CMSItem itemToDelete = dbcontext.CMSItems.FirstOrDefault(i => i.ItemId == itemId);
+								CMSItem? itemToDelete = ItemData.GetById(itemId);
 								if (itemToDelete != null)
 								{
-									Guid blockIdForDelete = itemToDelete.BlockId;
-									AdminItem.DeleteItem(itemId, dbcontext);
+									AdminItem.DeleteItem(itemId);
 									CMSCache.InvalidateSite(_domain);
-									CMSBlock blockForDelete = dbcontext.CMSBlocks.FirstOrDefault(b => b.BlockId == blockIdForDelete);
-									if (blockForDelete != null)
-									{
-										CMSPageBlock pageBlockForDelete = dbcontext.CMSPageBlocks.FirstOrDefault(pb => pb.BlockId == blockIdForDelete);
-										if (pageBlockForDelete != null)
-										{
-											page = dbcontext.CMSPages.FirstOrDefault(p => p.PageId == pageBlockForDelete.PageId);
-											if (page != null)
-												context.Response.Headers["HX-Redirect"] = $"/admin/{page.Shortcut}";
-										}
-									}
+									page = PageData.GetFirstForBlock(itemToDelete.BlockId);
+									if (page != null)
+										context.Response.Headers["HX-Redirect"] = $"/admin/{page.Shortcut}";
 								}
 							}
 							break;
@@ -438,13 +380,13 @@ namespace dabrelCMS.code
 							break;
 
 						case "getpageconfig":
-							page = dbcontext.CMSPages.Where(p => p.PageId == Guid.Parse(pathsegments[2])).FirstOrDefault();
+							page = PageData.GetById(Guid.Parse(pathsegments[2]));
 							html = AdminPage.GetPageConfig(page);
 							break;
 
 						case "getaddblockform":
-							page = dbcontext.CMSPages.Where(p => p.PageId == Guid.Parse(pathsegments[2])).FirstOrDefault();
-							html = AdminBlock.GetAddBlockForm(page, dbcontext);
+							page = PageData.GetById(Guid.Parse(pathsegments[2]));
+							html = AdminBlock.GetAddBlockForm(page);
 							break;
 
 						case "getitempageform":
@@ -452,7 +394,7 @@ namespace dabrelCMS.code
 							{
 								Guid blockId = Guid.Empty;
 								Guid.TryParse(pathsegments[2], out blockId);
-								html = AdminItem.GetItemPageForm(blockId, dbcontext);
+								html = AdminItem.GetItemPageForm(blockId);
 							}
 							break;
 
@@ -461,7 +403,7 @@ namespace dabrelCMS.code
 							{
 								Guid itemId = Guid.Empty;
 								Guid.TryParse(pathsegments[2], out itemId);
-								html = AdminItem.GetItemForm(itemId, dbcontext);
+								html = AdminItem.GetItemForm(itemId);
 							}
 							break;
 
@@ -473,7 +415,7 @@ namespace dabrelCMS.code
 								html = html.Replace("{{pageid}}", page.PageId.ToString());
 								html = html.Replace("{{pagetitle}}", page.Title);
 								html = html.Replace("{{content}}", page.Summary);
-								html = html.Replace("{{blocks}}", AdminBlock.GetPageBlocks(page, dbcontext));
+								html = html.Replace("{{blocks}}", AdminBlock.GetPageBlocks(page));
 							}
 							else
 							{
@@ -522,7 +464,7 @@ namespace dabrelCMS.code
 				if (page.HeroImage == null) { html = html.Replace("{{hero}}", ""); }
 				else { html = html.Replace("{{hero}}", page.HeroImage); }
 				html = html.Replace("{{content}}", page.Summary);
-				html = html.Replace("{{blocks}}", AdminBlock.GetPageBlocks(page, dbcontext));
+				html = html.Replace("{{blocks}}", AdminBlock.GetPageBlocks(page));
 				html = html.Replace("{{bodybottom}}", site.BodyBottom);
 				html = html.Replace("{{footer1}}", site.Footer1.Length > 0 ? $"<div>{site.Footer1}</div>" : "");
 				html = html.Replace("{{footer2}}", site.Footer2.Length > 0 ? $"<div>{site.Footer2}</div>" : "");
@@ -530,8 +472,7 @@ namespace dabrelCMS.code
 				html = html.Replace("{{footer4}}", site.Footer4.Length > 0 ? $"<div>{site.Footer4}</div>" : "");
 
 				//get navigation
-				List<CMSPage> nav = dbcontext.CMSPages.Where(n => n.SiteId == site.SiteId)
-					.OrderBy(o => o.ParentId).ThenBy(x => x.Sort).ToList();
+				List<CMSPage> nav = PageData.ListBySite(site.SiteId);
 				html = html.Replace("{{navigation}}", GetNav(nav, null, page.PageId));
 			}
 			context.Response.Headers["Content-Type"] = "text/html";
