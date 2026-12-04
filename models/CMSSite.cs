@@ -23,8 +23,5 @@ namespace dabrelCMS.models
 		public string? ImageFileName { get; set; }
 		public DateTime Created { get; set; }
 		public string? FaviconUrl { get; set; }
-
-		public List<CMSSiteUrl>? cmsSiteUrls { get; set; }
-		public List<CMSPage>? cmsPages { get; set; }
 	}
 }

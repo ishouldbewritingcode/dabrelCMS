@@ -1,5 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
-using OtpNet;
+﻿using OtpNet;
 using QRCoder;
 
 namespace dabrelCMS.code
@@ -50,7 +49,7 @@ namespace dabrelCMS.code
 </div>";
 		}
 
-		public static string ConfirmTotpSetup(CMSDbContext dbcontext, HttpContext context, Guid userId)
+		public static string ConfirmTotpSetup(HttpContext context, Guid userId)
 		{
 			string secret = context.Request.Form["totpsecret"].ToString();
 			string code = context.Request.Form["totpcode"].ToString().Trim();
@@ -64,29 +63,31 @@ namespace dabrelCMS.code
 			if (!valid)
 				return $"<div id=\"totp-section\"><p style=\"color:red;\">Code was not valid. Please re-scan and try again.</p></div>";
 
-			var user = dbcontext.CMSUsers.Find(userId);
+			var user = UserData.GetById(userId);
 			if (user == null)
 				return "<div id=\"totp-section\"><p style=\"color:red;\">User not found.</p></div>";
 
 			user.TotpSecret = secret;
-			dbcontext.SaveChanges();
+			UserData.Update(user);
 			return "<div id=\"totp-section\"><p><strong>2FA Status:</strong> Enabled <button type=\"button\" hx-post=\"/admin/disabletotp\" hx-target=\"#totp-section\" hx-swap=\"innerHTML\">Disable 2FA</button></p></div>";
 		}
 
-		public static string DisableTotp(CMSDbContext dbcontext, Guid userId)
+		public static string DisableTotp(Guid userId)
 		{
-			var user = dbcontext.CMSUsers.Find(userId);
+			var user = UserData.GetById(userId);
 			if (user == null)
 				return "<div id=\"totp-section\"><p style=\"color:red;\">User not found.</p></div>";
 
 			user.TotpSecret = null;
-			dbcontext.SaveChanges();
+			UserData.Update(user);
 			return "<div id=\"totp-section\"><p><strong>2FA Status:</strong> Disabled <button type=\"button\" hx-post=\"/admin/generatetotp\" hx-target=\"#totp-section\" hx-swap=\"innerHTML\">Set up 2FA</button></p></div>";
 		}
 
-		public static string SaveUserForm(CMSDbContext dbcontext, HttpContext context, Guid userid)
+		public static string SaveUserForm(HttpContext context, Guid userid)
 		{
-			CMSUser tempUser = dbcontext.CMSUsers.Where(u => u.UserId == userid).FirstOrDefault();
+			CMSUser? tempUser = UserData.GetById(userid);
+			if (tempUser == null)
+				return "<div class=\"error\">User not found.</div>";
 			tempUser.Email = context.Request.Form["email"].ToString();
 			tempUser.FirstName = context.Request.Form["firstname"].ToString();
 			tempUser.LastName = context.Request.Form["lastname"].ToString();
@@ -102,7 +103,7 @@ namespace dabrelCMS.code
 				}
 			}
 
-			dbcontext.SaveChanges();
+			UserData.Update(tempUser);
 			context.Response.Headers["Content-Type"] = "text/html";
 			context.Response.StatusCode = StatusCodes.Status200OK;
 			return "<div>User saved successfully.</div>";

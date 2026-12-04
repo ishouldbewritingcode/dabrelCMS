@@ -1,11 +1,10 @@
-﻿using Microsoft.EntityFrameworkCore;
-using System.Text;
+﻿using System.Text;
 
 namespace dabrelCMS.code
 {
 	public class Page
 	{
-		internal string GetPage(data.CMSDbContext dbcontext, HttpContext context, string html)
+		internal string GetPage(HttpContext context, string html)
 		{
 			html = html.Replace("{{pagetitle}}", GetPageTitle());
 

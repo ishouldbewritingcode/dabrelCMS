@@ -1,7 +1,6 @@
 global using dabrelCMS.code;
 global using dabrelCMS.data;
 global using dabrelCMS.models;
-global using Microsoft.EntityFrameworkCore;
 global using System;
 using dabrelCMS;
 using Serilog;
@@ -21,8 +20,14 @@ builder.Host.UseSerilog();
 CMSConfig.ConStr = builder.Configuration.GetConnectionString("DefaultConnection");
 CMSConfig.JwtKey = builder.Configuration["Jwt:Key"];
 
+// Apply pending schema migrations and refresh stored procedures before serving requests.
+if (!DatabaseUpgrader.Upgrade(CMSConfig.ConStr))
+{
+	Log.CloseAndFlush();
+	Environment.Exit(1);
+}
+
 // Add services to the container
-//builder.Services.AddDbContext<CMSDbContext>(options => options.UseSqlServer(CMSConfig.ConStr));
 builder.Services.AddMemoryCache();
 
 var app = builder.Build();

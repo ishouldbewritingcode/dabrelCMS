@@ -5,16 +5,20 @@
 
 // One-time copy of dabrelCMS data from the old SQLite database into SQL Server.
 //
-// Run from the repo root, after `dotnet ef database update` has created the schema:
-//   dotnet run --file tools/MigrateSqliteToSqlServer.cs -- --replace
-// (--file is required: without it, `dotnet run` picks up dabrelCMS.csproj and starts the web app instead.)
+// 1. Start dabrelCMS 2.x once against the target database so DbUp creates the schema, then stop it.
+// 2. From the repo root:
+//      dotnet run --file tools/MigrateSqliteToSqlServer.cs -- --replace
+//    (--file is required: without it, `dotnet run` picks up dabrelCMS.csproj and starts the web app instead.)
 //
 // Options:
 //   --source <path>     SQLite file (default: App_Data/dabrelCMS.db). Opened read-only.
 //   --target <connstr>  SQL Server connection string (default: DefaultConnection in appsettings.json)
-//   --replace           Delete existing rows in the target tables first (needed because
-//                       `database update` inserts seed rows). Without it, a non-empty target aborts.
+//   --replace           Delete existing rows in the target tables first (needed because the
+//                       schema script inserts a starter site). Without it, a non-empty target aborts.
 //
+// Foreign keys are switched off during the copy, the same data repairs as
+// Database/Migrations/0002 are applied (blocks saved without a SiteId, rows pointing at deleted
+// parents), and the keys are switched back on with full validation before committing.
 // Everything runs in a single transaction: on any error, the target is left untouched.
 
 using System.Data;
@@ -99,6 +103,13 @@ try
 		}
 	}
 
+	// Old data can break the foreign keys until it is repaired below.
+	foreach (var t in tables)
+	{
+		using var off = new SqlCommand($"ALTER TABLE [{t}] NOCHECK CONSTRAINT ALL", dst, tx);
+		off.ExecuteNonQuery();
+	}
+
 	foreach (var t in tables)
 	{
 		int copied = CopyTable(t, src, dst, tx);
@@ -119,8 +130,25 @@ try
 			throw new Exception($"Row count mismatch on {t}: source {srcCount}, target {dstCount}");
 	}
 
+	Console.WriteLine("  Row counts match the source.");
+
+	using (var repair = new SqlCommand(Repair.Sql, dst, tx))
+	using (var reader = repair.ExecuteReader())
+	{
+		while (reader.Read())
+			if (reader.GetInt32(1) > 0)
+				Console.WriteLine($"  repaired: {reader.GetString(0)}: {reader.GetInt32(1)}");
+	}
+
+	// Re-enable every foreign key and validate all existing rows against it.
+	foreach (var t in tables)
+	{
+		using var on = new SqlCommand($"ALTER TABLE [{t}] WITH CHECK CHECK CONSTRAINT ALL", dst, tx);
+		on.ExecuteNonQuery();
+	}
+
 	tx.Commit();
-	Console.WriteLine("Done. All row counts match; transaction committed.");
+	Console.WriteLine("Done. Foreign keys validated; transaction committed.");
 	return 0;
 }
 catch (Exception ex)
@@ -178,7 +206,7 @@ static int CopyTable(string table, SqliteConnection src, SqlConnection dst, SqlT
 
 	if (data.Rows.Count == 0) return 0;
 
-	using var bulk = new SqlBulkCopy(dst, SqlBulkCopyOptions.CheckConstraints, tx)
+	using var bulk = new SqlBulkCopy(dst, SqlBulkCopyOptions.Default, tx)
 	{
 		DestinationTableName = $"[{table}]",
 	};
@@ -216,4 +244,40 @@ static string? ReadConnectionString(string path)
 		new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
 	return doc.RootElement.TryGetProperty("ConnectionStrings", out var cs)
 		&& cs.TryGetProperty("DefaultConnection", out var dc) ? dc.GetString() : null;
+}
+
+// Same repairs as Database/Migrations/0002, for data copied in from an old SQLite file.
+// Returns one row per repair: (what, rows affected).
+static class Repair
+{
+	public const string Sql = """
+		SET NOCOUNT ON;
+		DECLARE @r TABLE (What nvarchar(100), N int);
+
+		UPDATE b SET SiteId = p.SiteId
+		FROM dbo.CMSBlocks b
+		CROSS APPLY (SELECT TOP 1 pg.SiteId FROM dbo.CMSPageBlocks pb
+		             JOIN dbo.CMSPages pg ON pg.PageId = pb.PageId
+		             WHERE pb.BlockId = b.BlockId) p
+		WHERE NOT EXISTS (SELECT 1 FROM dbo.CMSSites s WHERE s.SiteId = b.SiteId);
+		INSERT @r VALUES (N'blocks given their page''s SiteId', @@ROWCOUNT);
+
+		DELETE pb FROM dbo.CMSPageBlocks pb
+		WHERE NOT EXISTS (SELECT 1 FROM dbo.CMSPages p WHERE p.PageId = pb.PageId)
+		   OR NOT EXISTS (SELECT 1 FROM dbo.CMSBlocks b WHERE b.BlockId = pb.BlockId);
+		INSERT @r VALUES (N'page placements of missing pages/blocks removed', @@ROWCOUNT);
+
+		DELETE i FROM dbo.CMSItems i
+		WHERE i.BlockId IN (SELECT b.BlockId FROM dbo.CMSBlocks b
+		                    WHERE NOT EXISTS (SELECT 1 FROM dbo.CMSSites s WHERE s.SiteId = b.SiteId));
+		DELETE b FROM dbo.CMSBlocks b
+		WHERE NOT EXISTS (SELECT 1 FROM dbo.CMSSites s WHERE s.SiteId = b.SiteId);
+		INSERT @r VALUES (N'unreachable blocks (no site, no page) removed', @@ROWCOUNT);
+
+		DELETE i FROM dbo.CMSItems i
+		WHERE NOT EXISTS (SELECT 1 FROM dbo.CMSBlocks b WHERE b.BlockId = i.BlockId);
+		INSERT @r VALUES (N'items of missing blocks removed', @@ROWCOUNT);
+
+		SELECT What, N FROM @r;
+		""";
 }

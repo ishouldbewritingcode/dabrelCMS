@@ -19,7 +19,5 @@ namespace dabrelCMS.models
 		public string? Title { get; set; }
 		public string? Summary { get; set; }
 		public string? HeroImage { get; set; }
-
-		public List<CMSPageBlock>? pageBlocks { get; set; }
 	}
 }

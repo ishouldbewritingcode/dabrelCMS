@@ -1,69 +1,56 @@
-﻿using Microsoft.AspNetCore.Mvc.Rendering;
-using Microsoft.EntityFrameworkCore;
-using System.Collections.Generic;
-using System.Runtime.CompilerServices;
-using System.Security.Cryptography;
-
-namespace dabrelCMS.code
+﻿namespace dabrelCMS.code
 {
 	public static class AdminBlock
 	{
-		public static string GetPageBlocks(CMSPage page, CMSDbContext dbContext)
+		public static string GetPageBlocks(CMSPage page)
 		{
 			string html = String.Empty;
 			if (page != null)
 			{
 				string templatePath = $"{Common.WebRootPath}\\designs\\{Common.AdminDesign}\\pageblockadmin.htm";
 				string pageblockhtml = Common.GetFileText(templatePath);
-				List<CMSPageBlock> pageBlocks = dbContext.CMSPageBlocks.Where(p => p.PageId == page.PageId).OrderBy(p => p.Sort).ToList();
-				foreach (CMSPageBlock pblock in pageBlocks)
+				foreach (var (block, pblock) in BlockData.ListForPage(page.PageId))
 				{
-					CMSBlock? block = dbContext.CMSBlocks.FirstOrDefault(p => p.BlockId == pblock.BlockId);
+					string blockHtml = pageblockhtml;
+					blockHtml = blockHtml.Replace("{{blockid}}", block.BlockId.ToString());
 
-					if (block != null)
-					{
-						string blockHtml = pageblockhtml;
-						blockHtml = blockHtml.Replace("{{blockid}}", block.BlockId.ToString());
+					if (pblock.AltTitle != null)
+						blockHtml = blockHtml.Replace("{{title}}", pblock.AltTitle);
+					else
+						blockHtml = blockHtml.Replace("{{title}}", block.Title1);
 
-						if (pblock.AltTitle != null)
-							blockHtml = blockHtml.Replace("{{title}}", pblock.AltTitle);
-						else
-							blockHtml = blockHtml.Replace("{{title}}", block.Title1);
+					if (pblock.AltSubtitle != null)
+						blockHtml = blockHtml.Replace("{{title2}}", pblock.AltSubtitle);
+					else
+						blockHtml = blockHtml.Replace("{{title2}}", block.Title2);
 
-						if (pblock.AltSubtitle != null)
-							blockHtml = blockHtml.Replace("{{title2}}", pblock.AltSubtitle);
-						else
-							blockHtml = blockHtml.Replace("{{title2}}", block.Title2);
+					// Render block items based on block type
+					string itemsHtml = RenderBlockItems(block);
+					blockHtml = blockHtml.Replace("{{items}}", itemsHtml);
 
-						// Render block items based on block type
-						string itemsHtml = RenderBlockItems(block, dbContext);
-						blockHtml = blockHtml.Replace("{{items}}", itemsHtml);
-
-						html += blockHtml;
-					}
+					html += blockHtml;
 				}
 			}
 			return html;
 		}
 
-		private static string RenderBlockItems(CMSBlock block, CMSDbContext dbContext)
+		private static string RenderBlockItems(CMSBlock block)
 		{
 			if (block.BlockType == "entries" || block.BlockType == "blog")
 			{
-				return AdminItem.GetBlockItems(block.BlockId, dbContext);
+				return AdminItem.GetBlockItems(block.BlockId);
 			}
 			// Add other block type renderers here
 			return string.Empty;
 		}
 
-		public static string GetOtherBlocks(Guid siteId, CMSDbContext dbContext)
+		public static string GetOtherBlocks(Guid siteId)
 		{
 			string html = String.Empty;
 			if (siteId != Guid.Empty)
 			{
 				// get all blocks for the site from the database
-				List<CMSBlock> blocks = dbContext.CMSBlocks.Where(p => p.SiteId == siteId).ToList();
-				foreach (CMSBlock block in blocks)
+				foreach (CMSBlock block in BlockData.ListBySite(siteId))
 				{
 					html += $"<option value=\"{block.BlockId}\">{block.Title1}</option>";
 				}
@@ -71,12 +58,12 @@ namespace dabrelCMS.code
 			return html;
 		}
 
-		public static string GetAddBlockForm(CMSPage page, CMSDbContext dbContext)
+		public static string GetAddBlockForm(CMSPage page)
 		{
 			string pageformPath = $"{Common.WebRootPath}\\designs\\{Common.AdminDesign}\\dialogaddblock.htm";
 			string html = Common.GetFileText(pageformPath);
 			html = html.Replace("{{pageid}}", page.PageId.ToString());
-			html = html.Replace("{{previousblocks}}", GetOtherBlocks(page.SiteId, dbContext));
+			html = html.Replace("{{previousblocks}}", GetOtherBlocks(page.SiteId));
 			return html;
 		}
 
@@ -94,24 +81,16 @@ namespace dabrelCMS.code
 			return html;
 		}
 
-		public static string DeleteBlock(Guid blockId, CMSDbContext dbContext)
+		public static string DeleteBlock(Guid blockId)
 		{
-			CMSBlock? block = dbContext.CMSBlocks.FirstOrDefault(b => b.BlockId == blockId);
-			if (block == null)
+			if (BlockData.GetById(blockId) == null)
 				return "error: block not found";
 
-			List<CMSItem> items = dbContext.CMSItems.Where(i => i.BlockId == blockId).ToList();
-			dbContext.CMSItems.RemoveRange(items);
-
-			List<CMSPageBlock> pageBlocks = dbContext.CMSPageBlocks.Where(pb => pb.BlockId == blockId).ToList();
-			dbContext.CMSPageBlocks.RemoveRange(pageBlocks);
-
-			dbContext.CMSBlocks.Remove(block);
-			dbContext.SaveChanges();
+			BlockData.Delete(blockId);
 			return "success";
 		}
 
-		public static string AddNewBlock(HttpContext context, CMSDbContext dbContext)
+		public static string AddNewBlock(HttpContext context, Guid siteId)
 		{
 			// build new block here
 			Guid id = Guid.Empty;
@@ -120,24 +99,13 @@ namespace dabrelCMS.code
 			CMSBlock block = new()
 			{
 				BlockId = Guid.CreateVersion7(),
+				SiteId = siteId,
 				BlockType = context.Request.Form["blocktype"].ToString(),
 				Title1 = context.Request.Form["title"].ToString()
 			};
-			dbContext.CMSBlocks.Add(block);
-			dbContext.SaveChanges();
-			Guid blockid = block.BlockId;
+			BlockData.Insert(block, addToPage ? id : null);
 
-			if (addToPage)
-			{
-				CMSPageBlock pageBlock = new CMSPageBlock();
-				pageBlock.PageBlockID = Guid.CreateVersion7();
-				pageBlock.BlockId = blockid;
-				pageBlock.PageId = id;
-				dbContext.CMSPageBlocks.Add(pageBlock);
-				dbContext.SaveChanges();
-			}
-			CMSPage? page = dbContext.CMSPages.FirstOrDefault(p => p.PageId == id);
-
+			CMSPage? page = addToPage ? PageData.GetById(id) : null;
 			if (page != null)
 				context.Response.Headers["HX-Redirect"] = $"/admin/{page.Shortcut}";
 

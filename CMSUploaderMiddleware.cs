@@ -18,7 +18,7 @@
 
 			Uploader uploader = new Uploader();
 			var result = await uploader.UploadFiles(context);
-			if (result != "success uploading" && result != "failed")
+			if (result != "success uploading" && result != "failed" && result != "unauthorized")
 				_logger.LogWarning("Upload error: {Result}", result);
 		}
 	}

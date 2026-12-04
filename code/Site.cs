@@ -4,8 +4,6 @@ using Microsoft.Extensions.Caching.Memory;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc.Diagnostics;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 using Microsoft.Extensions.Options;
 using Microsoft.VisualBasic;
 using OtpNet;
@@ -69,14 +67,12 @@ namespace dabrelCMS.code
 			}
 			bool shouldCache = false;
 
-			using data.CMSDbContext dbcontext = new data.CMSDbContext();
-
 			// type: cmsSiteUrl
-			CMSSiteUrl? url = dbcontext.CMSSiteUrls.Where(x => x.Url == _domain).FirstOrDefault();
+			CMSSiteUrl? url = SiteUrlData.GetByUrl(_domain);
 			if (url.Primary == false)
 			{
 				_log.Warning("Non-primary domain {Domain} accessed. Redirecting to primary domain.", _domain);
-				CMSSiteUrl? primaryUrl = dbcontext.CMSSiteUrls.Where(x => x.SiteId == url.SiteId && x.Primary == true).FirstOrDefault();
+				CMSSiteUrl? primaryUrl = SiteUrlData.GetPrimary(url.SiteId);
 				if (primaryUrl != null)
 				{
 					string redirectUrl = (port == "") ? $"https://{primaryUrl.Url}/{_path}" : $"https://{primaryUrl.Url}:{port}/{_path}";
@@ -86,10 +82,10 @@ namespace dabrelCMS.code
 				}
 			}
 			// type: cmsSite
-			CMSSite? site = dbcontext.CMSSites.Where(s => s.SiteId == url.SiteId).FirstOrDefault();
+			CMSSite? site = SiteData.GetById(url.SiteId);
 			// type: cmsPage
 			CMSPage? page = new CMSPage(); // we'll load the page in the switch statement
-			System.Linq.IQueryable<CMSPage> searchresults = null;
+			List<CMSPage>? searchresults = null;
 
 			// get cookie and user id from jwt
 			code.JwtUtils jwt = new JwtUtils();
@@ -99,7 +95,7 @@ namespace dabrelCMS.code
 			CMSUser? authUser = null;
 			if (userId != null)
 			{
-				authUser = dbcontext.CMSUsers.Where(u => u.UserId == userId).FirstOrDefault();
+				authUser = UserData.GetById(userId.Value);
 			}
 
 			switch (_path)
@@ -119,7 +115,7 @@ namespace dabrelCMS.code
 								return Common.GetLoginPage(context, context.Request.Form["redirect"].ToString(), "Session expired. Please login again.");
 							}
 
-							authUser = dbcontext.CMSUsers.Where(u => u.UserId == pendingUserId).FirstOrDefault();
+							authUser = UserData.GetById(pendingUserId.Value);
 							if (authUser == null || string.IsNullOrEmpty(authUser.TotpSecret))
 								return Common.GetLoginPage(context, "/", "Please Login");
 
@@ -153,9 +149,7 @@ namespace dabrelCMS.code
 						{
 							// Step 1: verify password
 							bool bAuth = false;
-							authUser = dbcontext.CMSUsers.Where(
-								u => u.Email == context.Request.Form["username"].ToString()
-								&& u.SiteId == site.SiteId).FirstOrDefault();
+							authUser = UserData.GetByEmail(site.SiteId, context.Request.Form["username"].ToString());
 							if (authUser == null)
 							{
 								_log.Warning("Login attempt for unknown user {Email} on {Domain}", context.Request.Form["username"].ToString(), _domain);
@@ -249,28 +243,13 @@ namespace dabrelCMS.code
 						if (!string.IsNullOrEmpty(context.Request.Form["searchText"]))
 						{
 							string searchText = context.Request.Form["searchText"].ToString();
-
-							var pageResults = dbcontext.CMSPages.Where(p => p.isOn == true && (
-								(p.Shortcut != null && p.Shortcut.Contains(searchText))
-								|| (p.Title != null && p.Title.Contains(searchText))
-								|| (p.Tags != null && p.Tags.Contains(searchText))
-								|| (p.Summary != null && p.Summary.Contains(searchText))));
-
-							var pageIdsFromItems = dbcontext.CMSItems
-								.Where(i => (i.Title1 != null && i.Title1.Contains(searchText))
-									|| (i.Title2 != null && i.Title2.Contains(searchText))
-									|| (i.Data != null && i.Data.Contains(searchText)))
-								.Join(dbcontext.CMSPageBlocks, i => i.BlockId, pb => pb.BlockId, (i, pb) => pb.PageId)
-								.Distinct();
-
-							searchresults = pageResults.Union(
-								dbcontext.CMSPages.Where(p => p.isOn == true && pageIdsFromItems.Contains(p.PageId)));
+							searchresults = PageData.Search(site.SiteId, searchText);
 						}
 						break;
 					}
 				default:
 					{
-						page = dbcontext.CMSPages.Where(p => p.Shortcut == _path && p.isOn == true).FirstOrDefault();
+						page = PageData.GetByShortcut(site.SiteId, _path, onlyPublished: true);
 						if (page == null)
 						{
 							_log.Warning("Page not found: {Path} on {Domain}", _path, _domain);
@@ -285,7 +264,6 @@ namespace dabrelCMS.code
 						break;
 					}
 			}
-			//var items = dbcontext.cmsItems.Where(i => i.cmsPageId == page.cmsPageId).ToList<cmsItem>();
 
 			if (isHtmx)
 			{
@@ -316,7 +294,7 @@ namespace dabrelCMS.code
 						sb.Append($"</div></section>");
 					}
 					// get blocks for this page
-					string blocksHtml = GetPageBlocks(dbcontext, page.PageId);
+					string blocksHtml = GetPageBlocks(page.PageId);
 					sb.Append(blocksHtml);
 
 					html = sb.ToString();
@@ -367,12 +345,11 @@ namespace dabrelCMS.code
 				html = html.Replace("{{footer4}}", site.Footer4.Length > 0 ? $"<div>{site.Footer4}</div>" : "");
 
 				// get blocks for this page
-				string blocksHtml = GetPageBlocks(dbcontext, page.PageId);
+				string blocksHtml = GetPageBlocks(page.PageId);
 				html = html.Replace("{{blocks}}", blocksHtml);
 
 				//get navigation
-				List<CMSPage> nav = dbcontext.CMSPages.Where(n => n.SiteId == site.SiteId)
-					.OrderBy(o => o.ParentId).ThenBy(x => x.Sort).ToList();
+				List<CMSPage> nav = PageData.ListBySite(site.SiteId);
 				html = html.Replace("{{navigation}}", GetNav(nav, null, page.PageId));
 			}
 			if (shouldCache)
@@ -427,63 +404,49 @@ namespace dabrelCMS.code
 				return false;
 		}
 
-		private string GetPageBlocks(data.CMSDbContext dbcontext, Guid pageId)
+		private string GetPageBlocks(Guid pageId)
 		{
-			// Get all page blocks sorted by Sort order
-			var pageBlocks = dbcontext.CMSPageBlocks
-				.Where(pb => pb.PageId == pageId)
-				.OrderBy(pb => pb.Sort)
-				.ToList();
+			// Blocks on this page in Sort order
+			var pageBlocks = BlockData.ListForPage(pageId);
 
 			if (pageBlocks.Count == 0)
 				return string.Empty;
 
 			StringBuilder blocksHtml = new StringBuilder();
-			foreach (var pageBlock in pageBlocks)
+			foreach (var (block, _) in pageBlocks)
 			{
-				var block = dbcontext.CMSBlocks
-					.Where(b => b.BlockId == pageBlock.BlockId)
-					.FirstOrDefault();
+				blocksHtml.Append($"<section><div class=\"block\" data-block-id=\"{block.BlockId}\">");
+				blocksHtml.Append($"<fieldset><legend>{block.Title1}</legend>");
+				if (!string.IsNullOrEmpty(block.Title2))
+					blocksHtml.Append($"<h3>{block.Title2}</h3>");
+				if (!string.IsNullOrEmpty(block.Data))
+					blocksHtml.Append($"<div class=\"block-content\">{block.Data}</div>");
 
-				if (block != null)
+				// Get top 5 items in reverse chronological order
+				var items = ItemData.ListRecentByBlock(block.BlockId, 5);
+
+				if (items.Count > 0)
 				{
-					blocksHtml.Append($"<section><div class=\"block\" data-block-id=\"{block.BlockId}\">");
-					blocksHtml.Append($"<fieldset><legend>{block.Title1}</legend>");
-					if (!string.IsNullOrEmpty(block.Title2))
-						blocksHtml.Append($"<h3>{block.Title2}</h3>");
-					if (!string.IsNullOrEmpty(block.Data))
-						blocksHtml.Append($"<div class=\"block-content\">{block.Data}</div>");
-
-					// Get top 5 items in reverse chronological order
-					var items = dbcontext.CMSItems
-						.Where(i => i.BlockId == block.BlockId)
-						.OrderByDescending(i => i.Start)
-						.Take(5)
-						.ToList();
-
-					if (items.Count > 0)
+					blocksHtml.Append("<div class=\"block-items\">");
+					foreach (var item in items)
 					{
-						blocksHtml.Append("<div class=\"block-items\">");
-						foreach (var item in items)
+						if (item.Status == "published")
 						{
-							if (item.Status == "published")
-							{
-								blocksHtml.Append($"<div class=\"item\">");
-								blocksHtml.Append($"<h4>{item.Title1}</h4>");
-								if (!string.IsNullOrEmpty(item.Title2))
-									blocksHtml.Append($"<p class=\"item-subtitle\">{item.Title2}</p>");
-								if (item.Start.HasValue)
-									blocksHtml.Append($"<p class=\"item-date\">{item.Start:MMM dd, yyyy}</p>");
-								if (!string.IsNullOrEmpty(item.Data))
-									blocksHtml.Append($"<div class=\"item-content\">{item.Data}</div>");
-								blocksHtml.Append($"</div>");
-							}
+							blocksHtml.Append($"<div class=\"item\">");
+							blocksHtml.Append($"<h4>{item.Title1}</h4>");
+							if (!string.IsNullOrEmpty(item.Title2))
+								blocksHtml.Append($"<p class=\"item-subtitle\">{item.Title2}</p>");
+							if (item.Start.HasValue)
+								blocksHtml.Append($"<p class=\"item-date\">{item.Start:MMM dd, yyyy}</p>");
+							if (!string.IsNullOrEmpty(item.Data))
+								blocksHtml.Append($"<div class=\"item-content\">{item.Data}</div>");
+							blocksHtml.Append($"</div>");
 						}
-						blocksHtml.Append("</div>");
 					}
-
-					blocksHtml.Append($"</fieldset></div></section>");
+					blocksHtml.Append("</div>");
 				}
+
+				blocksHtml.Append($"</fieldset></div></section>");
 			}
 
 			return blocksHtml.ToString();

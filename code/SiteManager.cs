@@ -1,6 +1,4 @@
-using dabrelCMS.models;
 using Htmx;
-using Microsoft.AspNetCore.Authentication;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -8,6 +6,8 @@ namespace dabrelCMS.code
 {
 	public class SiteManager
 	{
+		private static readonly Serilog.ILogger _log = Serilog.Log.ForContext<SiteManager>();
+
 		public string GetPage(HttpContext context, CMSUser authUser)
 		{
 			string _webRootPath = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot");
@@ -17,8 +17,6 @@ namespace dabrelCMS.code
 			string[] pathsegments = _path.Split("/");
 			// 0 = sitemanager, 1 = action, 2 = optional id
 
-			using CMSDbContext dbcontext = new CMSDbContext();
-
 			context.Response.Headers["Content-Type"] = "text/html";
 			context.Response.StatusCode = StatusCodes.Status200OK;
 
@@ -27,29 +25,29 @@ namespace dabrelCMS.code
 				switch (pathsegments[1])
 				{
 					case "addsite":
-						return HandleAddSite(context, dbcontext);
+						return HandleAddSite(context);
 
 					case "deletesite":
-						return HandleDeleteSite(context, dbcontext, pathsegments);
+						return HandleDeleteSite(context, pathsegments);
 
 					case "addsiteurl":
-						return HandleAddSiteUrl(context, dbcontext, pathsegments);
+						return HandleAddSiteUrl(context, pathsegments);
 
 					case "deletesiteurl":
-						return HandleDeleteSiteUrl(context, dbcontext, pathsegments);
+						return HandleDeleteSiteUrl(context, pathsegments);
 				}
 			}
 
 			string designPath = $"{_webRootPath}\\designs\\sitemanager\\sitemanager.htm";
 			string html = Common.GetFileText(designPath);
-			html = html.Replace("{{sitelist}}", BuildSiteList(dbcontext));
+			html = html.Replace("{{sitelist}}", BuildSiteList());
 
 			Regex r = new Regex(@"\{\{.*\}\}");
 			html = r.Replace(html, string.Empty);
 			return html;
 		}
 
-		private string HandleAddSite(HttpContext context, CMSDbContext dbcontext)
+		private string HandleAddSite(HttpContext context)
 		{
 			string name = context.Request.Form["sitename"].ToString().Trim();
 			string url = context.Request.Form["siteurl"].ToString().Trim().ToLower();
@@ -58,7 +56,7 @@ namespace dabrelCMS.code
 			if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(url))
 				return "<div class=\"error\">Site name and URL are required.</div>";
 
-			if (dbcontext.CMSSiteUrls.Any(u => u.Url == url))
+			if (SiteUrlData.GetByUrl(url) != null)
 				return $"<div class=\"error\">URL '{url}' is already assigned to a site.</div>";
 
 			var site = new CMSSite
@@ -74,16 +72,14 @@ namespace dabrelCMS.code
 				Created = DateTime.Now,
 				FaviconUrl = ""
 			};
-			dbcontext.CMSSites.Add(site);
-			dbcontext.CMSSiteUrls.Add(new CMSSiteUrl
+			var siteUrl = new CMSSiteUrl
 			{
 				SiteUrlId = Guid.CreateVersion7(),
 				SiteId = site.SiteId,
 				Url = url,
 				Primary = true
-			});
-			dbcontext.SaveChanges();
-			dbcontext.CMSPages.Add(new CMSPage
+			};
+			var homePage = new CMSPage
 			{
 				PageId = Guid.CreateVersion7(),
 				ParentId = null,
@@ -98,31 +94,27 @@ namespace dabrelCMS.code
 				Title = "Home",
 				Summary = "<h1>Welcome to your new site!</h1><p>This is the home page. You can edit this page and add more pages in the CMS.</p>",
 				HeroImage = ""
-			});
-			dbcontext.SaveChanges();
+			};
+			SiteData.Create(site, siteUrl, homePage);
+			_log.Information("Site created: {SiteId} {Name} {Url}", site.SiteId, name, url);
 			context.Response.Headers["HX-Redirect"] = "/sitemanager/";
 			return "";
 		}
 
-		private string HandleDeleteSite(HttpContext context, CMSDbContext dbcontext, string[] pathsegments)
+		private string HandleDeleteSite(HttpContext context, string[] pathsegments)
 		{
 			if (pathsegments.Length < 3 || !Guid.TryParse(pathsegments[2], out Guid siteId))
 				return "<div class=\"error\">Invalid site ID.</div>";
 
-			if (dbcontext.CMSPages.Any(p => p.SiteId == siteId))
+			if (!SiteData.Delete(siteId))
 				return "<div class=\"error\">Remove all pages from this site before deleting it.</div>";
 
-			var urls = dbcontext.CMSSiteUrls.Where(u => u.SiteId == siteId).ToList();
-			dbcontext.CMSSiteUrls.RemoveRange(urls);
-			var site = dbcontext.CMSSites.Find(siteId);
-			if (site != null)
-				dbcontext.CMSSites.Remove(site);
-			dbcontext.SaveChanges();
+			_log.Information("Site deleted: {SiteId}", siteId);
 			context.Response.Headers["HX-Redirect"] = "/sitemanager/";
 			return "";
 		}
 
-		private string HandleAddSiteUrl(HttpContext context, CMSDbContext dbcontext, string[] pathsegments)
+		private string HandleAddSiteUrl(HttpContext context, string[] pathsegments)
 		{
 			if (pathsegments.Length < 3 || !Guid.TryParse(pathsegments[2], out Guid siteId))
 				return "<div class=\"error\">Invalid site ID.</div>";
@@ -131,47 +123,35 @@ namespace dabrelCMS.code
 			if (string.IsNullOrWhiteSpace(url))
 				return "<div class=\"error\">URL is required.</div>";
 
-			if (dbcontext.CMSSiteUrls.Any(u => u.Url == url))
+			if (SiteUrlData.GetByUrl(url) != null)
 				return $"<div class=\"error\">URL '{url}' is already in use.</div>";
 
 			bool isPrimary = context.Request.Form["primary"].ToString().Length > 0;
-			if (isPrimary)
-			{
-				var existing = dbcontext.CMSSiteUrls.Where(u => u.SiteId == siteId && u.Primary).ToList();
-				foreach (var ep in existing) ep.Primary = false;
-			}
-
-			dbcontext.CMSSiteUrls.Add(new CMSSiteUrl
+			SiteUrlData.Insert(new CMSSiteUrl
 			{
 				SiteUrlId = Guid.CreateVersion7(),
 				SiteId = siteId,
 				Url = url,
 				Primary = isPrimary
 			});
-			dbcontext.SaveChanges();
 			context.Response.Headers["HX-Redirect"] = "/sitemanager/";
 			return "";
 		}
 
-		private string HandleDeleteSiteUrl(HttpContext context, CMSDbContext dbcontext, string[] pathsegments)
+		private string HandleDeleteSiteUrl(HttpContext context, string[] pathsegments)
 		{
 			if (pathsegments.Length < 3 || !Guid.TryParse(pathsegments[2], out Guid siteUrlId))
 				return "<div class=\"error\">Invalid URL ID.</div>";
 
-			var url = dbcontext.CMSSiteUrls.Find(siteUrlId);
-			if (url != null)
-			{
-				dbcontext.CMSSiteUrls.Remove(url);
-				dbcontext.SaveChanges();
-			}
+			SiteUrlData.Delete(siteUrlId);
 			context.Response.Headers["HX-Redirect"] = "/sitemanager/";
 			return "";
 		}
 
-		private string BuildSiteList(CMSDbContext dbcontext)
+		private string BuildSiteList()
 		{
-			var sites = dbcontext.CMSSites.OrderBy(s => s.Name).ToList();
-			var allUrls = dbcontext.CMSSiteUrls.ToList();
+			var sites = SiteData.ListAll();
+			var allUrls = SiteUrlData.ListAll();
 
 			StringBuilder sb = new StringBuilder();
 
