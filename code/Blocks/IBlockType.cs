@@ -29,6 +29,15 @@ namespace dabrelCMS.blocks
 
 		/// <summary>The block's public HTML.</summary>
 		string Render(BlockContext ctx);
+
+		/// <summary>
+		/// Extra fields this type adds to the admin block settings dialog (e.g. how many entries to show).
+		/// Values are stored as JSON settings in CMSBlock.Data.
+		/// </summary>
+		string SettingsFields(CMSBlock block) => string.Empty;
+
+		/// <summary>Reads those fields from the posted form into the block. Returns an error message, or null when fine.</summary>
+		string? SaveSettings(CMSBlock block, IFormCollection form) => null;
 	}
 
 	/// <summary>Everything a block type may need to render itself.</summary>

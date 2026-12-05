@@ -31,12 +31,37 @@ namespace dabrelCMS.blocks
 		/// <summary>Everything inside the fieldset after the titles.</summary>
 		protected abstract void RenderBody(BlockContext ctx, StringBuilder sb);
 
-		/// <summary>The block's own text (CMSBlock.Data), when it holds content rather than settings.</summary>
+		/// <summary>Extra fields for the admin block settings dialog. None by default.</summary>
+		public virtual string SettingsFields(CMSBlock block) => string.Empty;
+
+		/// <summary>Reads the settings fields back into the block. Returns an error message, or null when fine.</summary>
+		public virtual string? SaveSettings(CMSBlock block, IFormCollection form) => null;
+
+		/// <summary>
+		/// The block's own text: CMSBlock.Data when it holds plain text, or the "text" setting
+		/// when Data holds settings.
+		/// </summary>
 		protected static void RenderContent(CMSBlock block, StringBuilder sb)
 		{
-			if (!string.IsNullOrEmpty(block.Data) && !BlockSettings.IsJson(block.Data))
-				sb.Append($"<div class=\"block-content\">{block.Data}</div>");
+			string? text = BlockSettings.IsJson(block.Data) ? BlockSettings.From(block).GetString("text") : block.Data;
+			if (!string.IsNullOrEmpty(text))
+				sb.Append($"<div class=\"block-content\">{text}</div>");
 		}
+
+		/// <summary>A number field for the "count" setting, shared by list-style blocks.</summary>
+		protected static string CountField(CMSBlock block, string label, int fallback) =>
+			$"<div><label for=\"blockcount\">{label}</label><input type=\"number\" id=\"blockcount\" name=\"count\" min=\"1\" max=\"{MaxCount}\" value=\"{BlockSettings.From(block).GetInt("count", fallback)}\" required /></div>";
+
+		/// <summary>Saves the "count" field. Returns an error message, or null when fine.</summary>
+		protected static string? SaveCount(CMSBlock block, IFormCollection form)
+		{
+			if (!int.TryParse(form["count"].ToString(), out int count) || count < 1 || count > MaxCount)
+				return $"error: the number of entries must be between 1 and {MaxCount}";
+			BlockSettings.Update(block, s => s["count"] = count);
+			return null;
+		}
+
+		private const int MaxCount = 50;
 
 		/// <summary>Published items as a list. Writes nothing when there are none.</summary>
 		protected static void RenderItemList(IEnumerable<CMSItem> items, StringBuilder sb, bool dateFirst = false)

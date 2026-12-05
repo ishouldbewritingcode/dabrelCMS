@@ -1,0 +1,7 @@
+<form id="adminblockform" hx-post="/admin/blockconfigform" hx-target="#pagecontent">
+	<h2>{{blockheading}}</h2>
+	<input type="hidden" id="blockid" name="blockid" value="{{blockid}}" />
+	<div><label for="blocktitle">Name</label><input type="text" id="blocktitle" name="blocktitle" value="{{title1}}" required /></div>
+	{{settings}}
+	<div class="buttonright"><button class="big" type="submit" id="adminblocksave"><i class="fa-regular fa-floppy-disk"></i></button></div>
+</form>

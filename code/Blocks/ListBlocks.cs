@@ -33,6 +33,9 @@ namespace dabrelCMS.blocks
 		public override string Description => "list or calendar of blog entries";
 		public override bool UsesItems => true;
 
+		public override string SettingsFields(CMSBlock block) => CountField(block, "Entries to show", 5);
+		public override string? SaveSettings(CMSBlock block, IFormCollection form) => SaveCount(block, form);
+
 		protected override void RenderBody(BlockContext ctx, StringBuilder sb)
 		{
 			RenderContent(ctx.Block, sb);
@@ -48,6 +51,9 @@ namespace dabrelCMS.blocks
 		public override string Name => "News";
 		public override string Description => "list of news articles";
 		public override bool UsesItems => true;
+
+		public override string SettingsFields(CMSBlock block) => CountField(block, "Articles to show", 5);
+		public override string? SaveSettings(CMSBlock block, IFormCollection form) => SaveCount(block, form);
 
 		protected override void RenderBody(BlockContext ctx, StringBuilder sb)
 		{

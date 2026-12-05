@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace dabrelCMS.blocks
 {
@@ -37,5 +38,27 @@ namespace dabrelCMS.blocks
 
 		internal int GetInt(string name, int fallback) =>
 			_root is { } r && r.TryGetProperty(name, out var v) && v.TryGetInt32(out int i) ? i : fallback;
+
+		/// <summary>
+		/// Changes settings in CMSBlock.Data, keeping any others already there.
+		/// Plain text already in Data is kept under "text" so it isn't lost.
+		/// </summary>
+		internal static void Update(CMSBlock block, Action<JsonObject> change)
+		{
+			JsonObject settings;
+			if (IsJson(block.Data))
+			{
+				try { settings = JsonNode.Parse(block.Data!) as JsonObject ?? []; }
+				catch (JsonException) { settings = []; }
+			}
+			else
+			{
+				settings = [];
+				if (!string.IsNullOrEmpty(block.Data))
+					settings["text"] = block.Data;
+			}
+			change(settings);
+			block.Data = settings.Count == 0 ? null : settings.ToJsonString();
+		}
 	}
 }
