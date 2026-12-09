@@ -951,30 +951,33 @@ div.item:not(:first-child) {
 	gap: 1px;
 }
 
+/* Calendar shades are mixed from the text color, so they darken the page in light mode
+   and lighten it in dark mode, and suit every design without per-design colors. */
 .calendar-day-header {
 	font-weight: bold;
 	text-align: center;
 	padding: 10px;
-	background-color: #f0f0f0;
+	background-color: color-mix(in srgb, currentColor 14%, transparent);
 }
 
 .calendar-day {
 	padding: 10px;
-	border: 1px solid #ddd;
+	border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
 	min-height: 80px;
 }
 
 .calendar-day-empty {
-	background-color: #fafafa;
-}
-
-.calendar-day-today {
-	background-color: #ffffcc;
-	font-weight: bold;
+	background-color: color-mix(in srgb, currentColor 4%, transparent);
+	border-color: color-mix(in srgb, currentColor 10%, transparent);
 }
 
 .calendar-day-weekend {
-	background-color: #f5f5f5;
+	background-color: color-mix(in srgb, currentColor 8%, transparent);
+}
+
+.calendar-day-today {
+	background-color: color-mix(in srgb, #cccccc 50%, transparent);
+	font-weight: bold;
 }
 
 /* ------- Smaller screens ------- */

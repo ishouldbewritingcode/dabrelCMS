@@ -104,11 +104,11 @@ html.dark * {
 	--backgroundattachment: fixed;
 	--backgroundsize: cover;
 
-	--sitetitlecolor: rgba(80,80,250,1.0);;
+	--sitetitlecolor: rgba(255,255,255,0.8);
 	--sitetitlebg: transparent;
 	--sitesubtitlecolor: #fff;
 	--sitesubtitlebg: transparent;
-	--topbaricons: rgba(80,80,250,1.0);;
+	--topbaricons: rgba(255,255,255,0.8);
 
 	--textcolor: #ddd;
 	--highlight: #fff;
