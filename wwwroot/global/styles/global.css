@@ -894,6 +894,7 @@ div.item:not(:first-child) {
 		width: auto;
 		font-size: 1.2rem;
 		padding: 5px 10px;
+		color: var(--navitemcolor);
 	}
 
 	nav ul li ul {
@@ -902,7 +903,7 @@ div.item:not(:first-child) {
 		display: none;
 		position: absolute;
 		width: 300px;
-		animation: growDown 300ms ease-in-out forwards;
+		animation: growDown 300ms ease-in-out;
 		transform-origin: top center;
 		perspective: 1000px;
 		padding-left: 0;
@@ -923,7 +924,9 @@ div.item:not(:first-child) {
 	nav ul li:hover > ul {
 		display: block;
 		perspective: 1000px;
-		animation: growDown 300ms ease-in-out forwards;
+		/* No "forwards": growDown already ends at normal size, and a transform kept after the
+		   animation stops Chromium repainting the submenu text when the menu has a backdrop-filter. */
+		animation: growDown 300ms ease-in-out;
 	}
 
 	nav ul li {

@@ -14,6 +14,12 @@ header { background: var(--bgcolor); }
 	}
 }
 
+/* Site logo: light version by default, dark version when global.js puts "dark" on <html>. */
+html.dark .logo-light,
+html:not(.dark) .logo-dark {
+	display: none;
+}
+
 #logo {
 	flex-grow: 0;
 	width: 100px;
