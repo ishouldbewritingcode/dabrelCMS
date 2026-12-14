@@ -18,15 +18,39 @@ namespace dabrelCMS.blocks
 		public override bool UsesItems => true;
 		public override IReadOnlyList<string> QueryKeys => [MonthKey];
 
+		private const string ListView = "list";
+		private const string CalendarView = "calendar";
+
+		private static bool IsCalendar(BlockSettings settings) =>
+			string.Equals(settings.GetString("view"), CalendarView, StringComparison.OrdinalIgnoreCase);
+
 		protected override void RenderBody(BlockContext ctx, StringBuilder sb)
 		{
 			RenderContent(ctx.Block, sb);
 			BlockSettings settings = BlockSettings.From(ctx.Block);
 
-			if (string.Equals(settings.GetString("view"), "calendar", StringComparison.OrdinalIgnoreCase))
+			if (IsCalendar(settings))
 				RenderCalendar(ctx, sb);
 			else
 				RenderUpcoming(ctx, sb, settings.GetInt("count", 10));
+		}
+
+		public override string SettingsFields(CMSBlock block)
+		{
+			bool calendar = IsCalendar(BlockSettings.From(block));
+			return "<div><label for=\"blockview\">Display</label><select id=\"blockview\" name=\"view\">"
+				+ $"<option value=\"{ListView}\"{(calendar ? "" : " selected")}>List of upcoming events</option>"
+				+ $"<option value=\"{CalendarView}\"{(calendar ? " selected" : "")}>Calendar month</option>"
+				+ "</select></div>";
+		}
+
+		public override string? SaveSettings(CMSBlock block, IFormCollection form)
+		{
+			string view = form["view"].ToString();
+			if (view != ListView && view != CalendarView)
+				return "error: choose list or calendar";
+			BlockSettings.Update(block, s => s["view"] = view);
+			return null;
 		}
 
 		private static void RenderUpcoming(BlockContext ctx, StringBuilder sb, int count)

@@ -35,6 +35,10 @@ namespace dabrelCMS.data
 				PageBlockId = pageId.HasValue ? Guid.CreateVersion7() : (Guid?)null
 			});
 
+		/// <summary>Writes every column of the block (load, modify, save).</summary>
+		internal static void Update(CMSBlock block) =>
+			Db.Execute("cms_Block_Update", block);
+
 		/// <summary>Deletes the block with its items and every page placement.</summary>
 		internal static void Delete(Guid blockId) =>
 			Db.Execute("cms_Block_Delete", new { BlockId = blockId });

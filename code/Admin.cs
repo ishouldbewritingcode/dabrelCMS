@@ -68,6 +68,20 @@ namespace dabrelCMS.code
 								context.Response.Headers["HX-Redirect"] = $"/admin/{page.Shortcut}";
 
 							break;
+						case "blockconfigform":
+							{
+								html = AdminBlock.SaveBlockConfig(context, site.SiteId, out CMSBlock? savedBlock);
+								if (savedBlock != null && html == "success")
+								{
+									_log.Information("Block config saved: {BlockId} {Title}", savedBlock.BlockId, savedBlock.Title1);
+									CMSCache.InvalidateSite(_domain);
+									CMSPage? blockPage = PageData.GetFirstForBlock(savedBlock.BlockId);
+									if (blockPage != null)
+										context.Response.Headers["HX-Redirect"] = $"/admin/{blockPage.Shortcut}";
+								}
+							}
+							break;
+
 						case "savesiteform":
 							if (context.Request.Form["design"] != string.Empty)
 							{
@@ -387,6 +401,17 @@ namespace dabrelCMS.code
 						case "getaddblockform":
 							page = PageData.GetById(Guid.Parse(pathsegments[2]));
 							html = AdminBlock.GetAddBlockForm(page);
+							break;
+
+						case "getblockconfig":
+							{
+								CMSBlock? configBlock = pathsegments.Length > 2 && Guid.TryParse(pathsegments[2], out Guid configBlockId)
+									? BlockData.GetById(configBlockId)
+									: null;
+								html = configBlock != null && configBlock.SiteId == site.SiteId
+									? AdminBlock.GetBlockConfig(configBlock)
+									: "error: block not found";
+							}
 							break;
 
 						case "getitempageform":

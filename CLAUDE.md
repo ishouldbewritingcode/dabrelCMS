@@ -61,7 +61,8 @@ Each kind of block (blog, events, news, ...) is a class in `code/Blocks/` implem
 
 - `BlockTypes` is a static registry keyed by the value stored in `CMSBlocks.BlockType`. An `Aliases` entry maps older values to a type (`blog` → `entries`). Unknown values render as `TextBlock` and log a warning once.
 - To add a type, write the class and add one `Add(new MyBlock())` line in the `BlockTypes` constructor. Public rendering, the admin item list (`UsesItems`) and the add-block dialog buttons all come from the registry. Don't hard-code types in `dialogaddblock.htm`.
-- Per-type settings live in `CMSBlock.Data` as a JSON object (e.g. `{"view":"calendar","count":10}`), read with `BlockSettings.From(block)`. Data that isn't a JSON object is shown as the block's text.
+- Per-type settings live in `CMSBlock.Data` as a JSON object (e.g. `{"view":"calendar","count":10}`), read with `BlockSettings.From(block)` and written with `BlockSettings.Update(block, s => ...)`. Data that isn't a JSON object is shown as the block's text; once settings are saved, that text moves to the `"text"` setting.
+- A type adds its own fields to the admin block settings dialog (`dialogblock.htm`, opened by the block's gear button) by overriding `SettingsFields` and `SaveSettings`. `SaveSettings` returns an error message or null. The dialog edits only the block name and these settings; a block's type never changes after it is created.
 - A type that reads the query string must list the keys in `QueryKeys`. The page cache key includes those values (see `BlockTypes.CacheVary`), and nothing else from the query string.
 - Each type loads its own items through `ItemData`.
 

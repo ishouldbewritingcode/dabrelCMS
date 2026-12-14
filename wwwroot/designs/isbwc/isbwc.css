@@ -14,6 +14,12 @@ header { background: var(--bgcolor); }
 	}
 }
 
+/* Site logo: light version by default, dark version when global.js puts "dark" on <html>. */
+html.dark .logo-light,
+html:not(.dark) .logo-dark {
+	display: none;
+}
+
 #logo {
 	flex-grow: 0;
 	width: 100px;
@@ -104,11 +110,11 @@ html.dark * {
 	--backgroundattachment: fixed;
 	--backgroundsize: cover;
 
-	--sitetitlecolor: rgba(80,80,250,1.0);;
+	--sitetitlecolor: rgba(255,255,255,0.8);
 	--sitetitlebg: transparent;
 	--sitesubtitlecolor: #fff;
 	--sitesubtitlebg: transparent;
-	--topbaricons: rgba(80,80,250,1.0);;
+	--topbaricons: rgba(255,255,255,0.8);
 
 	--textcolor: #ddd;
 	--highlight: #fff;
