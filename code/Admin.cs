@@ -134,6 +134,11 @@ namespace dabrelCMS.code
 							page.Shortcut = HttpUtility.UrlEncode(page.Title.ToLower().Replace(" ", String.Empty));
 							string addParentStr = context.Request.Form["parentid"].ToString().Trim();
 							page.ParentId = Guid.TryParse(addParentStr, out Guid addParentId) ? addParentId : null;
+							if (!AdminPage.IsValidParent(PageData.ListBySite(site.SiteId), page.PageId, page.ParentId))
+							{
+								html = "error: choose a different parent page";
+								break;
+							}
 							page.Sort = 1;
 							page.isOn = true;
 							page.isPrivate = false;
@@ -166,6 +171,11 @@ namespace dabrelCMS.code
 							page.Shortcut = context.Request.Form["pageshortcut"].ToString();
 							string pageformParentStr = context.Request.Form["parentid"].ToString().Trim();
 							page.ParentId = Guid.TryParse(pageformParentStr, out Guid pageformParentId) ? pageformParentId : null;
+							if (!AdminPage.IsValidParent(PageData.ListBySite(site.SiteId), page.PageId, page.ParentId))
+							{
+								html = "error: choose a different parent page";
+								break;
+							}
 							page.Sort = int.Parse(context.Request.Form["pagesort"].ToString());
 							page.isOn = bool.Parse(context.Request.Form["pageison"].ToString());
 							page.isPrivate = bool.Parse(context.Request.Form["pageisprivate"].ToString());
@@ -218,6 +228,11 @@ namespace dabrelCMS.code
 							page.Shortcut = context.Request.Form["pageshortcut"].ToString();
 							string configParentStr = context.Request.Form["parentid"].ToString().Trim();
 							page.ParentId = Guid.TryParse(configParentStr, out Guid configParentId) ? configParentId : null;
+							if (!AdminPage.IsValidParent(PageData.ListBySite(site.SiteId), page.PageId, page.ParentId))
+							{
+								html = "error: choose a different parent page";
+								break;
+							}
 							page.Sort = int.Parse(context.Request.Form["pagesort"].ToString());
 							page.isOn = (context.Request.Form["pageison"].ToString().Length > 0 ? true : false);
 							page.isPrivate = (context.Request.Form["pageisprivate"].ToString().Length > 0 ? true : false);
