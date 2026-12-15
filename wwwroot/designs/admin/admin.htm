@@ -25,6 +25,21 @@
 		<div id="cmsdialogform">
 		</div>
 	</dialog>
+	<dialog id="imagepicker" class="modal" aria-labelledby="imagepickertitle">
+		<div class="buttonright"><a id="imagepickerclose" href="javascript:;" aria-label="close"><i class="fa-regular fa-circle-xmark"></i></a></div>
+		<h2 id="imagepickertitle">Insert Image</h2>
+		<div class="pickerupload">
+			<label for="imagepickerfiles">Upload to this folder</label>
+			<input type="file" id="imagepickerfiles" accept="image/*" multiple="multiple" />
+			<progress id="imagepickerprogress" hidden></progress>
+		</div>
+		<div id="imagepickerbody"></div>
+		<div class="pickerinsert">
+			<label for="imagepickeralt">Description (alt text)</label>
+			<input type="text" id="imagepickeralt" placeholder="what the picture shows, for screen readers" />
+			<button type="button" id="imagepickerinsert" class="big" disabled>Insert</button>
+		</div>
+	</dialog>
 	{{bodytop}}
 <header>
 	<div id="topbar">

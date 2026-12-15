@@ -389,15 +389,17 @@ namespace dabrelCMS.code
 							html = AdminFiles.GetFilesForm();
 							break;
 
-						case "getuploads":
-							string savePath = Path.Combine(Directory.GetCurrentDirectory(), "uploads");
-							savePath = Path.Combine(savePath, site.SiteId.ToString());
+						case "getimagepicker":
+							html = AdminFiles.GetImagePicker(site.SiteId, context.Request.Query["dir"]);
+							break;
 
-							// Get directory parameter from query string
-							string? dirParam = context.Request.Query["dir"];
-							if (!string.IsNullOrEmpty(dirParam))
+						case "getuploads":
+							// the folder must be inside this site's uploads ("?dir=../other-site" is refused)
+							string? savePath = UploadServer.ResolveDir(site.SiteId, context.Request.Query["dir"]);
+							if (savePath == null)
 							{
-								savePath = Path.Combine(savePath, dirParam);
+								html = "<div class=\"error\">Invalid folder.</div>";
+								break;
 							}
 
 							if (!Directory.Exists(savePath))
@@ -579,13 +581,21 @@ namespace dabrelCMS.code
 			}
 			sbUploadsFolder.Append("</ul>");
 
-			IEnumerable<FileInfo> files = directoryInfo.EnumerateFiles();
+			List<FileInfo> files = directoryInfo.EnumerateFiles().ToList();
+			HashSet<string> names = new HashSet<string>(files.Select(f => f.Name), StringComparer.OrdinalIgnoreCase);
 			sbUploadsFolder.Append("<ul class=\"files\">");
 			foreach (FileInfo file in files)
 			{
+				// web versions (photo_w.jpg) are listed with their original, not on their own
+				if (ImageResizer.IsWebVersion(file.Name, names))
+					continue;
 				sbUploadsFolder.Append("<li class=\"file\">");
 				sbUploadsFolder.Append(Common.GetFAIcon(file.Name));
-				sbUploadsFolder.Append($"<div>{file.Name}</div>");
+				string webName = Path.GetFileName(ImageResizer.WebPath(file.Name));
+				string webMark = ImageResizer.IsImage(file.Name) && names.Contains(webName)
+					? $" <i class=\"fa-solid fa-globe\" title=\"web version: {webName}\"></i>"
+					: "";
+				sbUploadsFolder.Append($"<div>{file.Name}{webMark}</div>");
 				sbUploadsFolder.Append($"<button type=\"button\" class=\"deletebutton\" onclick=\"deleteFile('{file.Name}'); return false;\" title=\"Delete file\"><i class=\"fa-solid fa-trash\"></i></button>");
 				sbUploadsFolder.Append("</li>");
 			}
@@ -631,6 +641,7 @@ namespace dabrelCMS.code
 				if (File.Exists(filePath))
 				{
 					File.Delete(filePath);
+					ImageResizer.DeleteWebVersion(filePath);
 					_log.Information("File deleted: {Filename} in {Directory} for site {SiteId}", filename, directory, site.SiteId);
 					// Refresh directory listing
 					string uploadDir = basePath;

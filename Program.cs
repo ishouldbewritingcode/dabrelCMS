@@ -1,4 +1,4 @@
-global using dabrelCMS.blocks;
+﻿global using dabrelCMS.blocks;
 global using dabrelCMS.code;
 global using dabrelCMS.data;
 global using dabrelCMS.models;
@@ -59,11 +59,30 @@ app.Use(async (context, next) =>
 app.UseHttpsRedirection();
 app.UseStaticFiles();
 
+// Uploaded files: /uploads/{path} from this site's uploads folder (see UploadServer).
+app.Map("/uploads", uploads => uploads.Run(UploadServer.Serve));
+
 app.UseCMSUploaderMiddleware();
 
 app.UseCMSMiddleware();
 
 var testLogger = app.Services.GetRequiredService<ILogger<Program>>();
 testLogger.LogInformation("===== APPLICATION STARTED - Serilog is working! =====");
+
+// Make web versions (_w) of any uploaded images that don't have one yet, e.g. ones uploaded
+// before resizing existed. Runs in the background so startup isn't held up.
+_ = Task.Run(() =>
+{
+	try
+	{
+		int made = ImageResizer.CreateMissing(UploadServer.UploadsRoot);
+		if (made > 0)
+			Log.Information("Created {Count} missing web versions of uploaded images", made);
+	}
+	catch (Exception ex)
+	{
+		Log.Warning(ex, "Checking uploaded images for missing web versions failed");
+	}
+});
 
 app.Run();

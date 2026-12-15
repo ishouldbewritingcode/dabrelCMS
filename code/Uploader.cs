@@ -59,6 +59,13 @@
 					string filename = Path.GetFileName(file.FileName);
 					if (string.IsNullOrWhiteSpace(filename))
 						continue;
+					// "x_w.jpg" is reserved for the web version of "x.jpg"
+					string safeName = ImageResizer.SafeUploadName(filename);
+					if (safeName != filename)
+					{
+						_log.Information("Renamed upload {Filename} to {SafeName}, since _w marks web versions", filename, safeName);
+						filename = safeName;
+					}
 
 					string destination = Path.GetFullPath(Path.Combine(savePath, filename));
 					if (!IsWithin(destination, siteRoot))
@@ -73,12 +80,16 @@
 						// Dispose (and so flush) the temp file before copying it into place.
 						await using (var stream = File.Create(tempfile))
 							await file.CopyToAsync(stream);
-						File.Copy(tempfile, destination);
+						// Uploading a file again replaces it (and its web version, below).
+						File.Copy(tempfile, destination, overwrite: true);
 					}
 					finally
 					{
 						File.Delete(tempfile);
 					}
+
+					if (ImageResizer.IsImage(filename))
+						ImageResizer.MakeWebVersion(destination);
 
 					FileData.Insert(new CMSFile
 					{

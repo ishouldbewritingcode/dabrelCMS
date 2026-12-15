@@ -20,6 +20,8 @@ All web traffic flows through two custom middleware classes in order:
 1. **`CMSUploaderMiddleware`** — handles file uploads at `/adminupload`, passes everything else through
 2. **`CMSMiddleware`** — calls `Site.GetSite(context)` and writes the returned HTML string to the response
 
+Before both, `app.Map("/uploads", ...)` sends uploaded-file requests to `UploadServer.Serve` (see **Uploaded Images**).
+
 There are no controllers or Razor Pages. Every request is handled by `Site.GetSite()`, which switches on the normalized path and returns a complete HTML string.
 
 ### Non-DI Pattern
@@ -102,6 +104,17 @@ Dapper + stored procedures + DbUp. There is no ORM and no inline SQL in C#.
 - **Multi-step writes** belong in one procedure with a transaction (see `cms_Block_Delete`), or in C# using `Db.Open()` + `BeginTransaction()` (see `SiteData.Create`).
 - **Foreign keys** are enforced on every `SiteId`/`PageId`/`BlockId`, so new rows must carry a real `SiteId`.
 
+## Uploaded Images
+
+Every uploaded image gets a web version beside it: `photo.jpg` → `photo_w.jpg` (`code/ImageResizer.cs`, SkiaSharp). Pages always show the `_w` file; the original is kept as uploaded.
+
+- JPEG, PNG and WebP are shrunk to fit 1000×1000 (never enlarged), turned upright from the EXIF orientation, and saved without EXIF, which drops phone GPS data. GIF, BMP and SVG are copied unchanged.
+- Uploading the same name again replaces both files; deleting the original deletes its `_w`. The admin file list hides `_w` files and marks originals that have one.
+- An uploaded image already named `x_w.ext` is saved as `x-w.ext`, so it can't clash with a web version.
+- At startup, a background pass makes any missing `_w` files (e.g. for images uploaded before this existed).
+- **Serving:** `/uploads/{path}` streams `uploads/{siteId}/{path}` for the request's domain (ETag/304, 1-hour cache). An original that has a `_w` is served only to the site's logged-in users, since it keeps its EXIF/GPS data. Build URLs with `UploadServer.Url`, and resolve admin-supplied folders with `UploadServer.ResolveDir`, which refuses paths outside the site's folder.
+- **Editor picker:** the `cmsimage` Trumbowyg button (registered in `admin.js`, replacing the default `insertImage`) opens `#imagepicker` (`admin.htm`), filled by `/admin/getimagepicker?dir=`. It inserts `<img class="cms-img" src="/uploads/..._w.ext" alt="...">`; `global.css` shows `.cms-img` at 30% width floated left (its container gets `display: flow-root` to contain it), and full width, unfloated, at 680px and below. Editors with their own `btns` list must include `['cmsimage']`.
+
 ## Caching
 
 Public pages are cached in `IMemoryCache` inside `Site.GetSite()`, keyed by `page:{domain}:{path}:{full|htmx}`, plus `:{key}={value}` for any query keys a block type declares (e.g. `:month=2027-01`). Full-page and HTMX partial responses are cached separately. Caching is off in Debug builds, so test caching with `-c Release`.
@@ -139,6 +152,8 @@ _log.Information($"Page saved: {page.PageId}");  // avoid — loses structured d
 | `code/Admin.cs` | Admin CRUD — pages, blocks, items, files, site settings |
 | `code/SiteManager.cs` | Site manager UI |
 | `code/Uploader.cs` | File upload processing |
+| `code/ImageResizer.cs` | Web versions (`_w`) of uploaded images |
+| `code/UploadServer.cs` | Serves `/uploads/...` per site; upload path helpers |
 | `code/Blocks/` | Block types (`IBlockType`, `BlockTypeBase`, the `BlockTypes` registry, one class per type) |
 | `code/JwtUtils.cs` | JWT generation and validation |
 | `code/Common.cs` | Shared helpers (404, login page, file reading) |
