@@ -134,6 +134,11 @@ namespace dabrelCMS.code
 							page.Shortcut = HttpUtility.UrlEncode(page.Title.ToLower().Replace(" ", String.Empty));
 							string addParentStr = context.Request.Form["parentid"].ToString().Trim();
 							page.ParentId = Guid.TryParse(addParentStr, out Guid addParentId) ? addParentId : null;
+							if (!AdminPage.IsValidParent(PageData.ListBySite(site.SiteId), page.PageId, page.ParentId))
+							{
+								html = "error: choose a different parent page";
+								break;
+							}
 							page.Sort = 1;
 							page.isOn = true;
 							page.isPrivate = false;
@@ -166,6 +171,11 @@ namespace dabrelCMS.code
 							page.Shortcut = context.Request.Form["pageshortcut"].ToString();
 							string pageformParentStr = context.Request.Form["parentid"].ToString().Trim();
 							page.ParentId = Guid.TryParse(pageformParentStr, out Guid pageformParentId) ? pageformParentId : null;
+							if (!AdminPage.IsValidParent(PageData.ListBySite(site.SiteId), page.PageId, page.ParentId))
+							{
+								html = "error: choose a different parent page";
+								break;
+							}
 							page.Sort = int.Parse(context.Request.Form["pagesort"].ToString());
 							page.isOn = bool.Parse(context.Request.Form["pageison"].ToString());
 							page.isPrivate = bool.Parse(context.Request.Form["pageisprivate"].ToString());
@@ -218,6 +228,11 @@ namespace dabrelCMS.code
 							page.Shortcut = context.Request.Form["pageshortcut"].ToString();
 							string configParentStr = context.Request.Form["parentid"].ToString().Trim();
 							page.ParentId = Guid.TryParse(configParentStr, out Guid configParentId) ? configParentId : null;
+							if (!AdminPage.IsValidParent(PageData.ListBySite(site.SiteId), page.PageId, page.ParentId))
+							{
+								html = "error: choose a different parent page";
+								break;
+							}
 							page.Sort = int.Parse(context.Request.Form["pagesort"].ToString());
 							page.isOn = (context.Request.Form["pageison"].ToString().Length > 0 ? true : false);
 							page.isPrivate = (context.Request.Form["pageisprivate"].ToString().Length > 0 ? true : false);
@@ -374,15 +389,17 @@ namespace dabrelCMS.code
 							html = AdminFiles.GetFilesForm();
 							break;
 
-						case "getuploads":
-							string savePath = Path.Combine(Directory.GetCurrentDirectory(), "uploads");
-							savePath = Path.Combine(savePath, site.SiteId.ToString());
+						case "getimagepicker":
+							html = AdminFiles.GetImagePicker(site.SiteId, context.Request.Query["dir"]);
+							break;
 
-							// Get directory parameter from query string
-							string? dirParam = context.Request.Query["dir"];
-							if (!string.IsNullOrEmpty(dirParam))
+						case "getuploads":
+							// the folder must be inside this site's uploads ("?dir=../other-site" is refused)
+							string? savePath = UploadServer.ResolveDir(site.SiteId, context.Request.Query["dir"]);
+							if (savePath == null)
 							{
-								savePath = Path.Combine(savePath, dirParam);
+								html = "<div class=\"error\">Invalid folder.</div>";
+								break;
 							}
 
 							if (!Directory.Exists(savePath))
@@ -564,13 +581,21 @@ namespace dabrelCMS.code
 			}
 			sbUploadsFolder.Append("</ul>");
 
-			IEnumerable<FileInfo> files = directoryInfo.EnumerateFiles();
+			List<FileInfo> files = directoryInfo.EnumerateFiles().ToList();
+			HashSet<string> names = new HashSet<string>(files.Select(f => f.Name), StringComparer.OrdinalIgnoreCase);
 			sbUploadsFolder.Append("<ul class=\"files\">");
 			foreach (FileInfo file in files)
 			{
+				// web versions (photo_w.jpg) are listed with their original, not on their own
+				if (ImageResizer.IsWebVersion(file.Name, names))
+					continue;
 				sbUploadsFolder.Append("<li class=\"file\">");
 				sbUploadsFolder.Append(Common.GetFAIcon(file.Name));
-				sbUploadsFolder.Append($"<div>{file.Name}</div>");
+				string webName = Path.GetFileName(ImageResizer.WebPath(file.Name));
+				string webMark = ImageResizer.IsImage(file.Name) && names.Contains(webName)
+					? $" <i class=\"fa-solid fa-globe\" title=\"web version: {webName}\"></i>"
+					: "";
+				sbUploadsFolder.Append($"<div>{file.Name}{webMark}</div>");
 				sbUploadsFolder.Append($"<button type=\"button\" class=\"deletebutton\" onclick=\"deleteFile('{file.Name}'); return false;\" title=\"Delete file\"><i class=\"fa-solid fa-trash\"></i></button>");
 				sbUploadsFolder.Append("</li>");
 			}
@@ -616,6 +641,7 @@ namespace dabrelCMS.code
 				if (File.Exists(filePath))
 				{
 					File.Delete(filePath);
+					ImageResizer.DeleteWebVersion(filePath);
 					_log.Information("File deleted: {Filename} in {Directory} for site {SiteId}", filename, directory, site.SiteId);
 					// Refresh directory listing
 					string uploadDir = basePath;

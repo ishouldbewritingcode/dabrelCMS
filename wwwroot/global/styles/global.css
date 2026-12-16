@@ -810,6 +810,8 @@ article time {
 
 fieldset {
 	padding: 0 20px 20px 20px;
+	/* browsers keep a fieldset at least as wide as its content; let it fit narrow screens */
+	min-width: 0;
 	/* margin-top: 30px; */
 }
 
@@ -948,10 +950,29 @@ div.item:not(:first-child) {
 	}
 }
 
+/* previous month on the left, next month on the right */
+.calendar-nav {
+	display: flex;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 0.5em 1em;
+	margin-bottom: 0.5em;
+}
+
+/* stays on the right even when the links wrap onto two lines */
+.calendar-next {
+	margin-left: auto;
+}
+
 .calendar-grid {
 	display: grid;
-	grid-template-columns: repeat(7, 1fr);
+	/* minmax(0, ...) lets the 7 columns share narrow screens instead of growing to fit their text */
+	grid-template-columns: repeat(7, minmax(0, 1fr));
 	gap: 1px;
+}
+
+.calendar-item {
+	overflow-wrap: anywhere;
 }
 
 /* Calendar shades are mixed from the text color, so they darken the page in light mode
@@ -987,6 +1008,16 @@ div.item:not(:first-child) {
 @media only screen and (max-width: 680px) {
 	body {
 		font-size: 16px;
+	}
+
+	.calendar-day-header,
+	.calendar-day {
+		padding: 4px 2px;
+		font-size: 0.8rem;
+	}
+
+	.calendar-day {
+		min-height: 50px;
 	}
 }
 
@@ -1039,5 +1070,29 @@ div.item:not(:first-child) {
 		width: auto;
 		height: 100vh;
 		object-fit: contain;
+	}
+}
+
+/* Images inserted with the editor's image picker: 30% of the content width, shape kept,
+   floated left so text wraps around them. Phones (the same 680px breakpoint as above)
+   show them full width with no wrapping. */
+img.cms-img {
+	width: 30%;
+	height: auto;
+	float: left;
+	margin: 0.3em 1.5em 1em 0;
+}
+
+/* Keep a floated image inside its own content area, so a tall picture beside a short
+   paragraph doesn't hang down into the next block. */
+:where(.body, .block-content, .item-content, .trumbowyg-editor):has(img.cms-img) {
+	display: flow-root;
+}
+
+@media only screen and (max-width: 680px) {
+	img.cms-img {
+		width: 100%;
+		float: none;
+		margin: 1em 0;
 	}
 }

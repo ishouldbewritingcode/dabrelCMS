@@ -65,9 +65,9 @@ namespace dabrelCMS.code
 				html.AppendLine("</div>");
 			}
 
-			// Fill remaining cells
-			int lastCellIndex = startingDayOfWeek + daysInMonth - 1;
-			int remainingCells = 6 * 7 - (lastCellIndex + 1); // 6 rows * 7 days
+			// Fill the rest of the last week only, so the month takes 4 to 6 rows as needed
+			int usedCells = startingDayOfWeek + daysInMonth;
+			int remainingCells = (7 - usedCells % 7) % 7;
 			for (int i = 0; i < remainingCells; i++)
 			{
 				html.AppendLine("<div class=\"calendar-day calendar-day-empty\"></div>");
