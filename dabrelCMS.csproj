@@ -30,7 +30,7 @@
 	</PropertyGroup>
 	<ItemGroup>
 		<!-- Server keeps its own appsettings.json; never overwrite it on publish -->
-		<Content Update="appsettings.json" CopyToPublishDirectory="Never" />
+		<Content Update="appsettings.json;appsettings.example.json" CopyToPublishDirectory="Never" />
 	</ItemGroup>
 	<ItemGroup>
 		<!-- DbUp scripts: schema migrations (run once each) and stored procedures (re-applied every startup) -->

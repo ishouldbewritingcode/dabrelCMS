@@ -380,3 +380,9 @@ App_Data/dabrelCMS.db
 
 # C# Dev Kit language service cache
 *.lscache
+
+# Local/server configuration with secrets (see appsettings.example.json)
+appsettings.json
+
+# ACME certificate challenge files written on the server
+.well-known/
