@@ -384,5 +384,3 @@ App_Data/dabrelCMS.db
 # Local/server configuration with secrets (see appsettings.example.json)
 appsettings.json
 
-# ACME certificate challenge files written on the server
-.well-known/
