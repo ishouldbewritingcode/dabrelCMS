@@ -5,3 +5,10 @@
 	<div><label for="content">Content</label><textarea id="adminpagecontent" name="content"></textarea></div>
 	<div class="buttonright"><button type="submit" id="adminaddpagesave"><i class="fa-regular fa-floppy-disk"></i></button></div>
 </form>
+<script>
+	// Same editor (and default buttons, including cmsimage) as the page content editor.
+	// Trumbowyg keeps the textarea in sync, so the form posts "content" as before.
+	if (typeof $ !== 'undefined' && $.trumbowyg) {
+		$('#adminpagecontent').trumbowyg();
+	}
+</script>

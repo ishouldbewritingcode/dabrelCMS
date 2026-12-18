@@ -140,7 +140,7 @@ namespace dabrelCMS.code
 								break;
 							}
 							page.Sort = 1;
-							page.isOn = true;
+							page.isOn = false;   // new pages start unpublished; turn on in page settings
 							page.isPrivate = false;
 							page.isHidden = false;
 							page.Tags = page.Title.ToLower();

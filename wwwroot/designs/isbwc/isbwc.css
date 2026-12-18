@@ -92,7 +92,7 @@ body {
 	--boxbackdropfilter: blur(8px) saturate(80%);
 	--boxborderradius: 15px;
 
-	--navbg: rgba(255, 255, 255, 0.80);
+	--navbg: rgba(255, 255, 255, 0.90);
 	--navbackdropfilter: blur(8px) saturate(50%);
 	--navitembg: transparent;
 	--navitemhlbg: transparent;
@@ -123,7 +123,7 @@ html.dark * {
 	--boxbackground: rgba(33, 33, 33, 0.55);
 	--boxbackdropfilter: blur(8px) saturate(80%);
 
-	--navbg: rgba(33, 33, 33, 0.60);
+	--navbg: rgba(33, 33, 33, 0.90);
 	--navbackdropfilter: blur(8px) saturate(50%);
 	--navitembg: transparent;
 	--navitemhlbg: transparent;
